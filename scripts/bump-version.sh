@@ -84,11 +84,15 @@ if [ "$COLLISION" = "1" ]; then
   }
   echo "merged into the existing ## [${V}] section"
 else
+  # The fresh empty Unreleased goes ABOVE the renamed section, so the
+  # entry lines that follow land under ## [V] (the 0.3.34 cut printed
+  # [V] first and left the content under Unreleased - the notes gate
+  # refused the empty section, run 47033771361).
   awk -v v="$V" -v today="$TODAY" '
     /^## \[Unreleased\]$/ && !done {
-      print "## [" v "] - " today
-      print ""
       print "## [Unreleased]"
+      print ""
+      print "## [" v "] - " today
       done = 1
       next
     }
@@ -96,6 +100,17 @@ else
   ' "$CHANGELOG" > "$CHANGELOG.new" && mv "$CHANGELOG.new" "$CHANGELOG"
   grep -q "^## \\[${V}\\] - ${TODAY}" "$CHANGELOG" || {
     echo "CHANGELOG rename failed silently — refusing to continue" >&2
+    exit 1
+  }
+  # the header alone is not enough: the section must carry content
+  # (the same read the publish phase's notes gate performs)
+  awk -v v="$V" '
+    index($0, "## [" v "]") == 1 { flag = 1; next }
+    flag && /^## / { exit }
+    flag && /./ { found = 1 }
+    END { exit !found }
+  ' "$CHANGELOG" || {
+    echo "## [${V}] is empty after the rename — refusing to ship an undocumented release" >&2
     exit 1
   }
 fi
