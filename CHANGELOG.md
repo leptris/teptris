@@ -4,6 +4,17 @@ All notable changes to libteptris. The release workflow renames the
 `[Unreleased]` section to the version being cut — write entries here
 as they land on main.
 
+## [Unreleased]
+
+### Fixed
+- `idna_tables.h`'s IDNA map pool is emitted as compiler-concatenated
+  4 KB literals instead of one ~17 KB string: MSVC caps a single
+  literal (C2026 "string too big") and the one-literal form blocked
+  every MSVC-linked consumer (the Rust windows leg). The pool is
+  byte-identical - adjacent literals concatenate at translation time -
+  and the generator chunks at the source, so regenerated tables stay
+  MSVC-safe (#221).
+
 ## [0.3.33] - 2026-11-23
 
 ### Fixed
