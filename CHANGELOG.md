@@ -4,9 +4,9 @@ All notable changes to libteptris. The release workflow renames the
 `[Unreleased]` section to the version being cut — write entries here
 as they land on main.
 
-## [0.3.34] - 2026-12-03
-
 ## [Unreleased]
+
+## [0.3.34] - 2026-12-03
 
 ### Fixed
 - `idna_tables.h`'s IDNA map pool is emitted as compiler-concatenated
