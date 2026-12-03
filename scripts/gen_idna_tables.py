@@ -75,7 +75,16 @@ for a, b, st, targets in merged:
     else:
         rows.append((a, b, st, 0, 0))
 
-pool_c = "".join("\\%03o" % byte for enc in pool for byte in enc)
+# MSVC caps a single string literal at 16384 bytes (C2026 "string too
+# big") and the pool is ~17.4 KB — chunk on byte boundaries; adjacent
+# string literals concatenate at translation time, so the pool is
+# byte-identical (leptris/teptris#221).
+POOL_CHUNK_BYTES = 4096
+pool_bytes = b"".join(bytes(enc) for enc in pool)
+pool_chunks = [
+    "".join("\\%03o" % b for b in pool_bytes[i:i + POOL_CHUNK_BYTES])
+    for i in range(0, len(pool_bytes), POOL_CHUNK_BYTES)
+]
 
 # ---------------------------------------------------------------- bidi classes
 CLASS_CODES = {"L": 1, "R": 2, "AL": 3, "AN": 4, "EN": 5, "ES": 6,
@@ -231,7 +240,9 @@ out.append("/* context-rule scripts */")
 out.append("enum { SC_GREEK = 1, SC_HEBREW = 2, SC_HIRAGANA = 3,")
 out.append("       SC_KATAKANA = 4, SC_HAN = 5 };")
 out.append("")
-out.append("static const unsigned char idna_map_pool[] = \"%s\";" % pool_c)
+out.append("static const unsigned char idna_map_pool[] =")
+for i, chunk in enumerate(pool_chunks):
+    out.append('    "%s"%s' % (chunk, ";" if i == len(pool_chunks) - 1 else ""))
 out.append("")
 out.append("typedef struct { unsigned first, last; unsigned char st;")
 out.append("                 unsigned off, len; } idna_map_row;")
