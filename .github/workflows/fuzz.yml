@@ -32,7 +32,12 @@ concurrency:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # the wall scales with the lane: the extended run (Saturday cron or
+    # extended dispatch) fuzzes 240 min in six slices, and a fixed 60-min
+    # wall cancelled it EVERY Saturday - after the fuzzing, mid
+    # corpus-upload, discarding the cycle's findings (run 47521547100:
+    # fuzz DONE at 40 min, cancelled at the 60-min wall).
+    timeout-minutes: ${{ (github.event.schedule == '0 4 * * 6' || inputs.extended == 'true') && 300 || 60 }}
     steps:
       - uses: actions/checkout@v7
 
