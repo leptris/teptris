@@ -240,6 +240,14 @@ static void collect_ids(sctx *c, jv *v, const char *base, const char *dir,
          * resource's own subtree, including its own $refs */
         bool recursive_root = res_recursive;
         jv *idv = jv_member_get(v, "$id");
+        if (idv != NULL && jv_kind_of(idv) != JV_STRING) {
+            /* the spec: $id MUST be a string. A non-string fell through
+             * the string branch and the registration below read the
+             * (NULL) base of a base-less compile - the extended fuzz
+             * lane's first find (run 48960837338, the schema.c:313
+             * SEGV). */
+            sfail(c, "$id must be a string", "$id");
+        }
         if (idv != NULL && jv_kind_of(idv) == JV_STRING) {
             const char *idtext = jv_str(idv);
             if (idtext[0] == '#') {
@@ -309,8 +317,10 @@ static void collect_ids(sctx *c, jv *v, const char *base, const char *dir,
         const char *next_base = base;
         const char *next_dir = dir;
         /* the resource this $id names is registered under the
-         * already-joined base */
-        if (idv != NULL && base[0] != '\0') {
+         * already-joined base; base is NULL when the join could not
+         * resolve against a base-less compile - nothing to register
+         * against, and never a dereference */
+        if (idv != NULL && base != NULL && base[0] != '\0') {
             bool known = false;
             for (size_t i = 0; i < c->n_resources; i++) {
                 if (strcmp(c->resources[i].abs, base) == 0) {
@@ -1556,7 +1566,11 @@ static teptris_status schema_compile_core(const char *json, size_t len,
     collect_anchors(&c, root);
     collect_ids(&c, root, c.cur_abs, c.cur_dir != NULL ? c.cur_dir : c.base_dir,
                 root, root_recursive);
-    sch_node *compiled = sch_compile_node(&c, root);
+    /* a collect-phase rejection (the non-string $id) must fail the
+     * compile: the diagnostic path below reads sch->err, but only
+     * when the node compile yields nothing - without this gate the
+     * rejection recorded above was silently ignored */
+    sch_node *compiled = c.err[0] != '\0' ? NULL : sch_compile_node(&c, root);
     if (compiled == NULL) {
         if (diag_buf != NULL) {
             char quoted[288];
