@@ -6,6 +6,16 @@ as they land on main.
 
 ## [Unreleased]
 
+### Fixed
+- Schema compile: a non-string `$id` is rejected with a diagnostic
+  instead of crashing. `collect_ids` fell through its string branch
+  for the non-string kind and the resource registration then read the
+  NULL base of a base-less compile - a SEGV the extended fuzz lane
+  found on its first completed run (2026-12-12, the lane's own wall
+  fix let it reach the find). The diagnostic path now also honors a
+  collect-phase rejection (it previously consulted the error only
+  when the node compile yielded nothing).
+
 ## [0.3.34] - 2026-12-03
 
 ### Fixed

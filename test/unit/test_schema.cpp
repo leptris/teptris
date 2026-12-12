@@ -1735,3 +1735,44 @@ TEST(SchemaContent, ContentSchemaAsserts)
     EXPECT_TRUE(valid(raw.sch, "k = 'aGVsbG8='\n")); /* hello */
     EXPECT_FALSE(valid(raw.sch, "k = 'aGk='\n"));    /* hi */
 }
+
+/* The extended fuzz lane's first find (run 48960837338, 2026-12-12):
+ * a non-string $id fell through collect_ids' string branch and the
+ * resource registration dereferenced the NULL base of a base-less
+ * compile (schema.c:313 SEGV). The spec: $id MUST be a string - the
+ * compiler rejects it with a diagnostic, like every malformed
+ * keyword. The crash input rides verbatim. */
+TEST(SchemaCompile, NonStringIdIsRejectedNotACrash)
+{
+    /* the exact fuzz artifact (the harness slice: selector 0x5F puts
+     * the schema in the first 112 bytes; the trailing 3 bytes are
+     * the harness's TOML-document slice): $id as an object */
+    const std::string crash =
+        "{\"$id\":{\"allOttttttttttttttttttttttttttttttttttttttttt\":[{"
+        "\"\":{\"al2aaaaaaaaaaaaaaaaaahen\":[{\"\":{\"allO\":[]}}]}}]}}";
+    EXPECT_NE(compile_diag(crash).find("$id must be a string"),
+              std::string::npos);
+
+    /* the minimal shapes: every non-string kind */
+    EXPECT_NE(compile_diag("{\"$id\":42}").find("$id must be a string"),
+              std::string::npos);
+    EXPECT_NE(compile_diag("{\"$id\":[]}").find("$id must be a string"),
+              std::string::npos);
+    EXPECT_NE(compile_diag("{\"$id\":{}}").find("$id must be a string"),
+              std::string::npos);
+    EXPECT_NE(compile_diag("{\"$id\":true}").find("$id must be a string"),
+              std::string::npos);
+    EXPECT_NE(compile_diag("{\"$id\":null}").find("$id must be a string"),
+              std::string::npos);
+
+    /* a nested non-string $id is rejected the same way */
+    EXPECT_NE(compile_diag("{\"properties\":{\"k\":{\"$id\":7}}}")
+                  .find("$id must be a string"),
+              std::string::npos);
+
+    /* a string $id still compiles */
+    SchemaDoc ok;
+    ok.sch = compile_ok("{\"$id\":\"https://example.com/s\","
+                        "\"type\":\"integer\"}");
+    ASSERT_NE(ok.sch, nullptr);
+}
