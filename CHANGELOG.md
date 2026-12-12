@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.35] - 2026-12-12
+
 ### Fixed
 - Schema compile: a non-string `$id` is rejected with a diagnostic
   instead of crashing. `collect_ids` fell through its string branch
