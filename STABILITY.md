@@ -1,13 +1,18 @@
-# Stability covenant — the contract a 1.0.0 declaration adopts
+# Stability covenant — the standing contract
 
-**Status: PROPOSAL.** This document is the text a `v1.0.0` tag
-declares. The declaration itself is the owner's; nothing here is
-in force until that tag exists.
+**Status: IN FORCE from v0.3.35 (owner, 2026-12-13).** There is no
+1.0.0 milestone on this line and none is implied by semver theater:
+the family ships `{engine version}.{binding iteration}` and the
+promises below hold as stated, release over release. A breaking
+change to any surface named here is a deliberate, announced act - a
+new engine minor with a migration note - never a surprise inside a
+patch.
 
 ## The C ABI is frozen
 
-The surfaces below are permanent at the shapes they carry in the
-declaring release. Breaking them requires a 2.0.
+The surfaces below are permanent at the shapes they carry since
+v0.3.35. Breaking them requires a new engine minor with a migration
+note in the CHANGELOG.
 
 - `src/include/teptris/teptris.h` — the core ABI: parse, document,
   node, emit, builder, edit, error, status, version (string + part
@@ -30,7 +35,7 @@ Each binding's public API is frozen at its declaring release:
   `dumps`/`dumps_doc`/`dump_json_natural`, `edit`, `Descriptor`,
   `compile_schema`/`Schema`, `plan_build`/`plan_walk`,
   `TOMLDecodeError` (line/column/span), `engine_version`. Semver for
-  Python: API removals only in a declared major.
+  Python: API removals only in an announced minor.
 - **teptris (rubygems)** — `Teptris::TOML` (load/dump/edit),
   `Teptris::Schema`, `Teptris::Descriptor`, `engine_version`.
 - **teptris (crates.io)** — the dependency-free contract stands
@@ -49,9 +54,9 @@ Each binding's public API is frozen at its declaring release:
 ## Deprecation
 
 An ABI symbol or binding API marked deprecated keeps working for at
-least two release cycles and is removed only in a declared major.
-Deprecations are announced in the CHANGELOG of the release that
-marks them.
+least two release cycles and is removed only in an engine minor that
+carries the migration note. Deprecations are announced in the
+CHANGELOG of the release that marks them.
 
 ## Platforms
 
@@ -60,8 +65,8 @@ cibuildwheel cell set (x86_64 + aarch64 + armv7l + ppc64le + s390x +
 riscv64 + musllinux_i686 linux, manylinux/musllinux; macOS x86_64 +
 arm64; Windows x64 + arm64 + win32), the Ruby platform-gem set, and
 the source builds everywhere else. `manylinux_i686` wheels are
-suspended pending upstream (teptris-py#168) and are not a 1.0
-blocker - the sdist covers that target.
+suspended pending upstream (teptris-py#168) - the sdist covers that
+target.
 
 ## What this document does NOT promise
 
