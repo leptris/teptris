@@ -143,9 +143,13 @@ bool teptris_uri_join(const char *base, const char *ref, char *out,
     }
     if (ref[0] == '/') {
         /* a network-path reference: no base directory applies, but an
-         * http(s) base still lends its scheme and authority */
-        if (strncmp(base, "http://", 7) == 0 ||
-            strncmp(base, "https://", 8) == 0) {
+         * http(s) base still lends its scheme and authority. The base
+         * may be NULL (a base-less compile) - the NULL guard below the
+         * branch historically came too late for this read (the second
+         * extended-lane find, refs.c:147, 2026-12-12). */
+        if (base != NULL &&
+            (strncmp(base, "http://", 7) == 0 ||
+             strncmp(base, "https://", 8) == 0)) {
             const char *auth = strstr(base, "://") + 3;
             const char *end = strchr(auth, '/');
             size_t n = end != NULL ? (size_t)(end - base) : strlen(base);

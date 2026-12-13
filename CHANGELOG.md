@@ -6,6 +6,14 @@ as they land on main.
 
 ## [Unreleased]
 
+### Fixed
+- Schema compile: a string `$id` beginning with `/` no longer crashes
+  a base-less compile. `teptris_uri_join`'s network-path branch read
+  the base before the function's own NULL guard (the extended fuzz
+  lane's second find, 2026-12-12 - one day after its first). The base
+  read is guarded; a NULL base falls through to the absolute-path
+  resolution as intended.
+
 ## [0.3.35] - 2026-12-12
 
 ### Fixed

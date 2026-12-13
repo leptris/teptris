@@ -1776,3 +1776,26 @@ TEST(SchemaCompile, NonStringIdIsRejectedNotACrash)
                         "\"type\":\"integer\"}");
     ASSERT_NE(ok.sch, nullptr);
 }
+
+/* The extended lane's second find (run 49014056326, 2026-12-12): a
+ * string $id beginning with '/' on a base-less compile reached
+ * teptris_uri_join's network-path branch, which read the NULL base
+ * before the function's own NULL guard (refs.c:147, UBSan null-arg +
+ * ASan SEGV in strncmp). The #229 fix guarded the registration site;
+ * this one is inside the join. The artifact's schema slice rides
+ * verbatim (selector 0x2C puts the cut at 2/8 of the body). */
+TEST(SchemaCompile, RootRelativeIdOnBaselessCompileIsNotACrash)
+{
+    /* the minimal shape: $id = "/" + a segment, no base */
+    SchemaDoc ok;
+    ok.sch = compile_ok(
+        "{\"$id\":\"/alL-52-41als\",\"type\":\"object\"}");
+    ASSERT_NE(ok.sch, nullptr);
+    EXPECT_TRUE(valid(ok.sch, "k = 1\n"));
+
+    /* the network-path shape with an empty tail still resolves */
+    SchemaDoc slash;
+    slash.sch = compile_ok("{\"$id\":\"/\",\"type\":\"object\"}");
+    ASSERT_NE(slash.sch, nullptr);
+    EXPECT_TRUE(valid(slash.sch, "k = 1\n"));
+}
