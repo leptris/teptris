@@ -27,7 +27,13 @@ permissions:
 
 concurrency:
   group: fuzz-${{ github.ref }}
-  cancel-in-progress: true
+  # a scheduled run may displace an in-progress extended DISPATCH, but
+  # an extended run (240 min of fuzzing, the expensive lane) must not
+  # be cancelled by its own 10-minute daily sibling arriving mid-hunt
+  # (run 49118833765: displaced at 172 min by the daily firing late).
+  # The cancel is one-directional: extended runs hold the lane; daily
+  # and plain-dispatch runs yield to them.
+  cancel-in-progress: ${{ !((github.event.inputs.extended == 'true' || github.event.schedule == '0 4 * * 6')) }}
 
 jobs:
   fuzz:
