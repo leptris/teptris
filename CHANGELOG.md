@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.36] - 2026-12-13
+
 ### Fixed
 - Schema compile: a string `$id` beginning with `/` no longer crashes
   a base-less compile. `teptris_uri_join`'s network-path branch read
