@@ -29,8 +29,8 @@ places in one PR. CI runs this container on every main push
 - tomlc99 @ 29076df (2026-01-30) — C.
 - tomlc17 @ d7e91db (2026-09-10) — C11, strictly TOML v1.0.
 - cpptoml @ fededad (2018) — C++11, TOML v0.5-era.
-- toml11 v4.2.0 — C++17.
-- tomlplusplus v3.4.0 — C++17.
+- toml11 v4.4.0 — C++17.
+- tomlplusplus v3.5.1 — C++17.
 - Corpus: `scripts/gen_bench_corpus.py` seed 42, 9 files (0.25–1.5 MB).
 - Method: parse from memory; warmup 1, min of 10; parse/destroy timed
   separately. Required input copies (tomlc99 buffer, toml11 vector,
@@ -995,3 +995,37 @@ C-API surface). The JS tier holds 6/9 vs smol-toml on the same fix
 Stale-cell note: the py dumps standing this replaces cited engine
 0.3.7.3 ("4/9, flats 1.3-1.5x behind") — eight engine releases old;
 the re-measure at 0.3.27.0 already read 5/9 before this fix.
+
+## Run 6 — full matrices at engine 0.3.36 with the refreshed competitor pins (2026-12-15, Darwin arm64 M1 Max)
+
+The competitor pins move to the current releases — toml11 v4.2.0 →
+v4.4.0, tomlplusplus v3.4.0 → v3.5.1 (bench.yml + the bench-container
+Dockerfile) — and this is the first full matrix at those pins:
+`scripts/run_benchmarks.sh` recipe (Release+LTO, seed 42 corpus, warmup 1,
+min-of-10). Parse column MB/s; emit column MB/s over input bytes.
+
+| shape | teptris parse | best competitor parse | teptris emit | toml++ emit | toml11 emit |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 512 MB/s | tomlplusplus 103 (5.0x) | 610 MB/s | 142 (4.3x) | 3 (230.7x) |
+| cargo_like | 378 MB/s | tomlplusplus 90 (4.2x) | 506 MB/s | 150 (3.4x) | 7 (71.8x) |
+| datetime_heavy | 559 MB/s | cpptoml 99 (5.6x) | 757 MB/s | 229 (3.3x) | 5 (149.9x) |
+| deep_tables | 399 MB/s | tomlc99 84 (4.8x) | 546 MB/s | 179 (3.0x) | 19 (29.3x) |
+| mixed | 399 MB/s | tomlc17 99 (4.0x) | 355 MB/s | 96 (3.7x) | 13 (26.8x) |
+| scalar_float | 364 MB/s | cpptoml 20 (18.0x) | 262 MB/s | 8 (33.4x) | 8 (31.8x) |
+| scalar_int | 384 MB/s | cpptoml 39 (9.7x) | 507 MB/s | 237 (2.1x) | 4 (128.3x) |
+| scalar_string | 527 MB/s | tomlplusplus 80 (6.6x) | 607 MB/s | 154 (3.9x) | 9 (63.9x) |
+| table_heavy | 404 MB/s | tomlplusplus 31 (12.9x) | 349 MB/s | 40 (8.6x) | 7 (49.7x) |
+
+Parse: teptris fastest on every shape, 4.0-18.0x the best C/C++
+competitor where it parses (tomlc17 rejects the 40k+-key scalar shapes
+and datetime_heavy; cpptoml rejects heterogeneous arrays — the same
+failures as run 5). Emit: teptris 2.1-33x tomlplusplus (the best
+serializer), 27-231x toml11 (the slowest matrix member).
+
+Changes vs run 5 (same host): teptris parse 364-559 MB/s (run 5:
+367-541), emit 262-757 (run 5: 264-768) — flat. The ratio ranges moved
+because the competitor pins did: tomlplusplus 3.5.1 gains on the flat
+shapes (scalar_int 5.39 ms, 2.1x — the widest margin in the matrix)
+while its scalar_float serializer stays slow (187 ms); toml11 4.4 is
+faster than 4.2 on the small shapes (min 26.8x vs the old 3.4x) and
+still the slowest on the large ones (231x max).

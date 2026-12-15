@@ -21,8 +21,8 @@ COPY . /work/teptris
 RUN mkdir -p /work/external \
  && git clone -q https://github.com/cktan/tomlc99.git /work/external/tomlc99 \
  && git -C /work/external/tomlc99 checkout -q 29076df \
- && git clone -q --depth 1 -b v4.2.0 https://github.com/ToruNiina/toml11.git /work/external/toml11 \
- && git clone -q --depth 1 -b v3.4.0 https://github.com/marzer/tomlplusplus.git /work/external/tomlplusplus \
+ && git clone -q --depth 1 -b v4.4.0 https://github.com/ToruNiina/toml11.git /work/external/toml11 \
+ && git clone -q --depth 1 -b v3.5.1 https://github.com/marzer/tomlplusplus.git /work/external/tomlplusplus \
  && git clone -q https://github.com/cktan/tomlc17.git /work/external/tomlc17 \
  && git -C /work/external/tomlc17 checkout -q d7e91db \
  && git clone -q --depth 1 -b v0.1.1 https://github.com/skystrife/cpptoml.git /work/external/cpptoml
