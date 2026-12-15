@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.37] - 2026-12-15
+
 ### Changed
 - Emit and writer fast paths (the B5 lever's engine half): the shared
   writer layer gains a bare-key direct path (no stack round-trip), a
