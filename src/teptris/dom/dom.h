@@ -57,6 +57,7 @@ struct teptris_document {
     teptris_error err;
     char err_msg[192];
     uint32_t max_depth;
+    size_t src_len; /* parse input length: the emit pre-size hint */
 };
 
 /* Constructors (arena-owned, zeroed). Return NULL on allocation failure. */

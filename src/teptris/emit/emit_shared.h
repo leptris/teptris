@@ -103,17 +103,32 @@ static inline void emit_i64(ebuf *b, int64_t v)
     } else {
         mag = (uint64_t)v;
     }
+    static const char dig2[201] =
+        "0001020304050607080910111213141516171819"
+        "2021222324252627282930313233343536373839"
+        "4041424344454647484950515253545556575859"
+        "6061626364656667686970717273747576777879"
+        "8081828384858687888990919293949596979899";
     char tmp[32];
     char *q = tmp + sizeof(tmp);
-    *--q = '\0';
-    do {
-        *--q = (char)('0' + (mag % 10));
-        mag /= 10;
-    } while (mag != 0);
+    while (mag >= 100) {
+        unsigned int r = (unsigned int)(mag % 100);
+        mag /= 100;
+        q -= 2;
+        q[0] = dig2[r * 2];
+        q[1] = dig2[r * 2 + 1];
+    }
+    if (mag >= 10) {
+        q -= 2;
+        q[0] = dig2[(unsigned)mag * 2];
+        q[1] = dig2[(unsigned)mag * 2 + 1];
+    } else {
+        *--q = (char)('0' + (char)mag);
+    }
     if (neg) {
         *--q = '-';
     }
-    eb_put(b, q, (size_t)(tmp + sizeof(tmp) - 1 - q));
+    eb_put(b, q, (size_t)(tmp + sizeof(tmp) - q));
 }
 
 static inline void emit_float(ebuf *b, double f)
@@ -322,9 +337,15 @@ static inline void emit_string_value(ebuf *b, teptris_view s)
         }
     }
     if (literal) {
-        eb_c(b, '\'');
-        eb_put(b, s.ptr, s.len);
-        eb_c(b, '\'');
+        eb_reserve(b, s.len + 2);
+        if (b->st != TEPTRIS_OK) {
+            return;
+        }
+        char *w = b->p + b->len;
+        w[0] = '\'';
+        memcpy(w + 1, s.ptr, s.len);
+        w[s.len + 1] = '\'';
+        b->len += s.len + 2;
         return;
     }
     emit_basic_bytes(b, s.ptr, s.len);
@@ -397,6 +418,18 @@ static inline size_t key_to_buf(char *dst, teptris_view key)
 
 static inline void emit_key(ebuf *b, teptris_view key)
 {
+    /* bare-key fast path: straight into the output buffer (one copy,
+     * no stack round-trip) — bare keys are the overwhelming majority */
+    if (key.len > 0) {
+        size_t i = 0;
+        while (i < key.len && tep_is_barekey((unsigned char)key.ptr[i])) {
+            i++;
+        }
+        if (i == key.len) {
+            eb_put(b, key.ptr, key.len);
+            return;
+        }
+    }
     /* keys <= ~42 bytes (every bare key, nearly all quoted) never
      * touch the allocator */
     char stack[256];

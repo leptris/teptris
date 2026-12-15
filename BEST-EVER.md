@@ -13,16 +13,18 @@ release.
 
 **The ledger table below carried no GAP cells at 2026-11-11; on
 2026-12-15 a new competitor number re-opened one cell as a named,
-measured loss (see B5).** Every dimension reads measured-best, parity
-with a stated reason, or a named loss with its floor profiled: the
-residual cells are the JS dumps' three shapes (0.80-0.90x — the
-host-object walk vs smol's own-AST walk, attacked from both
-architectures, LEDGER), py dumps' scalar_int (~0.90x — rtoml's own
-best shape, the PyLong-extraction floor, 32% of the remaining
-flat-dump time), and rs dumps' 7 shapes vs the toml crate 1.2.x
-(0.37-0.53x — the B5 record; roundtrip stays 9/9). "Parity is not
-best" stands: those cells are not claimed as wins — they are named,
-measured, and carry their next lever's price in the LEDGER.
+measured loss (B5), and the same day's fast-path round closed it to
+three shapes.** Every dimension reads measured-best, parity with a
+stated reason, or a named loss with its floor profiled: the residual
+cells are the JS dumps' three shapes (0.80-0.90x — the host-object
+walk vs smol's own-AST walk, attacked from both architectures,
+LEDGER), py dumps' scalar_int (~0.90x — rtoml's own best shape, the
+PyLong-extraction floor, 32% of the remaining flat-dump time), and rs
+dumps' three table-heavy shapes vs the toml crate 1.2.x (0.85-0.89x —
+the B5 update: five wins, one parity, three named losses; roundtrip
+stays 9/9). "Parity is not best" stands: those cells are not claimed
+as wins — they are named, measured, and carry their next lever's
+price in the LEDGER.
 
 **Schema completeness (2026-11-12):** the unified-suite adoption
 closed at **1789/1789 — zero divergences** on the entire official
@@ -67,8 +69,8 @@ keep their original date + host — new capability cells carry theirs).
 | --- | --- | --- | --- | --- | --- |
 | correctness | 720/720 toml-test (1.1 view, pin 96fd088); the 1.0 view is 708/9 — the 9 accepts are TOML 1.1-legalized constructs, documented in `scripts/toml-test-run.sh` | parity specs vs tomllib-shape | tomllib-shape parity | toml-test via engine | toml-test via engine |
 | differential vs references | **CLOSED** — the nightly differential lane (vs tomllib, `scripts/differential.py`) runs over the fuzz corpus; zero divergences (latest green run 2026-10-31) | rides the engine lane | rides the engine lane | rides the engine lane | rides the engine lane |
-| speed: parse | **best** — 4.0–18.0× the best C/C++ competitor, every shape (364–559 MB/s, run 6: 2026-12-15, M1 Max, min-of-10, pins toml11 v4.4.0 / tomlplusplus v3.5.1) | **best** — 9/9, 19–184× tomlrb, 7–370× tomlib | **best** — 9/9, 16–26× tomllib, 1.5–7.3× rtoml | **best** — 9/9, 3.4–55.1× toml 1.2.3 (2026-12-15, M-series host, best-of-40, two runs; the 1.2 line is the toml_edit-based rewrite — datetime_heavy 55×, scalar_float 36×, scalar_int 26×, scalar_string 11×, table_heavy 6.6×, the flat shapes 3.4–4.1×). Descriptor plan-tier vs the 1.2.3 serde-derive path (415 KB struct-shaped doc, best-of-20): parse floor 4.86×, borrowed walk 2.1× ahead (1.74 vs 3.71 ms), full-schema walk 1.26×, partial (2/8 fields) 2.88×. The serde-derive cells from 0.1.6 are retired — serde was REMOVED from teptris-rs by owner ruling 2026-12-13 (see Phase 4 item 10); serde users use yeptris | @iarna beaten everywhere (1.4–3.3×); **loads: best 9/9 vs smol-toml** (1.09–3.76×, 2026-11-01, M-series host, best-of-40 × best-of-3-runs, FROM the published npm artifact — the encodeInto fast path: TextEncoder writes the input into the wasm heap in one native pass, the profiled biggest JS-side cost of the crossing; teptris-ts 0.3.23) |
-| speed: emit | **best** — 2.1–33× tomlplusplus v3.5.1, 27–231× toml11 v4.4.0, every shape (262–757 MB/s, run 6: 2026-12-15, M1 Max, min-of-10) + the streaming writer API (v0.3.5) | **best** — 9/9 vs Tomlib.dump 6–10× (tomlrb has no serializer) | **best 5 + 3 parity + 1** — vs rtoml on 0.3.28 (engine writer inline keys, 2026-11-11, M-series host, best-of-40, paired same-run A/B): datetime_heavy ~1.9×, scalar_string ~1.5×, cargo_like ~1.14×, array_heavy ~1.07× won; mixed/table_heavy ~1.0×, deep_tables/scalar_float ~0.95-0.97× at parity; the single named loss is scalar_int ~0.90× — rtoml's own best shape, the PyLong-extraction floor (32% of our flat-dump time, the minimal C-API surface; profiled in the LEDGER). The standing it replaces cited engine 0.3.7.3. Native-doc dumps_doc wins the roundtrip 9/9 at 3.0-10.1× | **named loss, B5** — vs toml 1.2.3 (2026-12-15, M-series host, best-of-40, two stable runs): dumps **2/9** — wins datetime_heavy 5.9–27.6× and mixed 8.1–31.4× (their datetime/derive formatting is the slow path); losses on 7 scalar/table shapes at a stable **0.37–0.53×** (array 0.81×, cargo_like 0.42×, deep_tables 0.45×, scalar_float 0.51×, scalar_int 0.37×, scalar_string 0.53×, table_heavy 0.44×). The 1.2 serializer rewrite (2026-11-04→11-25) flipped the vs-0.8 standing (was 9/9, 2.9–5×). **Roundtrip (load+dump) stays 9/9 at 2.1–38.6×** — parse dominates end-to-end, the roundtrip is what a load-then-store user pays. Profiled floor in B5: the shared emit layer is span-scanned/direct-writer/stack-keyed with amortized doubling; the residual is the DOM-walk constant factor (emit_table_children/emit_value/emit_key per-token work) — the close-out lever is recorded in B5. serde to_string cell retired (owner ruling 2026-12-13) | **best 6/9** — dumps vs smol-toml: datetime_heavy 2.36×, mixed 1.27×, scalar_int 1.16×, cargo_like 1.12×, table_heavy 1.12×, deep_tables 1.01×; losses array_heavy 0.81×, scalar_string 0.80×, scalar_float 0.90× (teptris-ts with engine 0.3.27's DATETIME-TEXT writer op, 2026-11-09, M-series host, best-of-40, same-host old/new A/B in the LEDGER; the datetime parse left JS entirely — the JS regex + field extraction was the datetime bound, 25.10 -> 14.50 ms). The three residual losses are the STRUCTURAL host-object walk (smol stringify walks its own AST); the JSON.stringify-bridge architecture was TRIED and lost (LEDGER dead end: stringify alone costs what smol's whole walk costs). Loads is 9/9; AoT-element nested tables dump canonically (byte-identical with py) |
+| speed: parse | **best** — 4.1–9.8× the best C/C++ competitor, every shape (379–547 MB/s, run 7: 2026-12-15, M1 Max, min-of-10, pins toml11 v4.4.0 / tomlplusplus v3.5.1) | **best** — 9/9, 19–184× tomlrb, 7–370× tomlib | **best** — 9/9, 16–26× tomllib, 1.5–7.3× rtoml | **best** — 9/9, 3.4–55.1× toml 1.2.3 (2026-12-15, M-series host, best-of-40, two runs; the 1.2 line is the toml_edit-based rewrite — datetime_heavy 55×, scalar_float 36×, scalar_int 26×, scalar_string 11×, table_heavy 6.6×, the flat shapes 3.4–4.1×). Descriptor plan-tier vs the 1.2.3 serde-derive path (415 KB struct-shaped doc, best-of-20): parse floor 4.86×, borrowed walk 2.1× ahead (1.74 vs 3.71 ms), full-schema walk 1.26×, partial (2/8 fields) 2.88×. The serde-derive cells from 0.1.6 are retired — serde was REMOVED from teptris-rs by owner ruling 2026-12-13 (see Phase 4 item 10); serde users use yeptris | @iarna beaten everywhere (1.4–3.3×); **loads: best 9/9 vs smol-toml** (1.09–3.76×, 2026-11-01, M-series host, best-of-40 × best-of-3-runs, FROM the published npm artifact — the encodeInto fast path: TextEncoder writes the input into the wasm heap in one native pass, the profiled biggest JS-side cost of the crossing; teptris-ts 0.3.23) |
+| speed: emit | **best** — 3.0–5.9× tomlplusplus v3.5.1, 11–89× toml11 v4.4.0, every shape (281–906 MB/s, run 7: 2026-12-15, M1 Max, min-of-10, after the emit/writer fast paths) + the streaming writer API (v0.3.5) | **best** — 9/9 vs Tomlib.dump 6–10× (tomlrb has no serializer) | **best 5 + 3 parity + 1** — vs rtoml on 0.3.28 (engine writer inline keys, 2026-11-11, M-series host, best-of-40, paired same-run A/B): datetime_heavy ~1.9×, scalar_string ~1.5×, cargo_like ~1.14×, array_heavy ~1.07× won; mixed/table_heavy ~1.0×, deep_tables/scalar_float ~0.95-0.97× at parity; the single named loss is scalar_int ~0.90× — rtoml's own best shape, the PyLong-extraction floor (32% of our flat-dump time, the minimal C-API surface; profiled in the LEDGER). The standing it replaces cited engine 0.3.7.3. Native-doc dumps_doc wins the roundtrip 9/9 at 3.0-10.1× | **best 5 + 1 parity + 3 named losses, B5 update** — vs toml 1.2.3 (2026-12-15, M-series host, best-of-40, two runs, after the fused-writer dump + engine fast paths): dumps **5/9 wins** — array_heavy 1.23×, datetime_heavy ~15×, mixed ~11×, scalar_float 1.03×, scalar_int 1.07×; scalar_string parity (1.00×); the three named losses 0.85-0.89× (cargo_like 0.85×, deep_tables 0.86×, table_heavy 0.89×). From the pre-fix 2/9 (7 losses at 0.37-0.53×) via the fused writer op-stream dump (teptris-rs #96) and the engine emit/writer fast paths. **Roundtrip (load+dump) stays 9/9 at 2.4-11×** — parse dominates end-to-end. serde to_string cell retired (owner ruling 2026-12-13) | **best 6/9** — dumps vs smol-toml: datetime_heavy 2.36×, mixed 1.27×, scalar_int 1.16×, cargo_like 1.12×, table_heavy 1.12×, deep_tables 1.01×; losses array_heavy 0.81×, scalar_string 0.80×, scalar_float 0.90× (teptris-ts with engine 0.3.27's DATETIME-TEXT writer op, 2026-11-09, M-series host, best-of-40, same-host old/new A/B in the LEDGER; the datetime parse left JS entirely — the JS regex + field extraction was the datetime bound, 25.10 -> 14.50 ms). The three residual losses are the STRUCTURAL host-object walk (smol stringify walks its own AST); the JSON.stringify-bridge architecture was TRIED and lost (LEDGER dead end: stringify alone costs what smol's whole walk costs). Loads is 9/9; AoT-element nested tables dump canonically (byte-identical with py) |
 | memory safety | **5 fuzz harnesses** (parse, parse_batch, plan, dump, edit), ASan/UBSan/TSan lanes, depth caps, stderr-silence test; the nightly found + killed a real one-byte overread in v0.3.14 (datetime HH:MM at EOF, heap-exact regression) | inherits engine | inherits engine | inherits engine | inherits engine (wasm build warning-gated) |
 | ergonomics | stable C ABI, opaque handles, **format-preserving edit (v3)**: `teptris_edit_scalar` rewrites one value's bytes; comments/formatting/CRLF survive; multiline + inline targets splice parse-verified. **Schema validation (2026-11-05, SOTA-complete)**: JSON Schema 2020-12 practical subset compiled once/validated many, four documented TOML/JSON policies, ReDoS-immune patterns, **official-suite conformance 1013/1013 (draft 2020-12 gate, pin 245a45a) + 1173/1173 through tombi's own Definition A harness — zero misses, zero schema rejections**, dialect-gated format/content (spec-exact annotation under a declared draft, assertion in the practical no-dialect default), measured faster than tombi on every CLI API (parse 17.7x, format 30.8x, schema validate 38.2x, schema compile 3.4x — [LEDGER](benchmarks/LEDGER.md)), Unicode property escapes in patterns, a schema-side bench tier, full unevaluated*/$dynamic* annotation semantics, 23 enforced formats incl. tombi's TOML-native pair, strict superset of taplo and tombi's enforced surface ([SCHEMAS.md](SCHEMAS.md)) | tomlib-shaped + Descriptor + `TOML.edit` | tomllib-shaped + Descriptor + `teptris.edit` | value model + Descriptor crate + `edit_scalar` + borrowed AoT reads at full-schema parity | ES module + .d.ts + Descriptor + `edit()`; dumps byte-canonical with py |
 | packaging | pkg-config/cmake, 18 CI jobs across three workflows (ci 9 / bench 6 / fuzz 3) | fat gems, every platform, OIDC | 60 wheels + sdist, PGO | crates.io TP | npm TP, wasm, provenance |
@@ -216,14 +218,21 @@ amortized-doubling (`eb_reserve`) — no strlen on runtime strings (all
 per-token constant factor of the DOM walk vs their lean in-process
 serializer.
 
-**The next lever (planned, not scheduled):** a table-flat emit fast
-path — recurse once, walk each table's children in one pass with a
-pre-reserved span (output ≈ input size hint from the document), and
-join the `key = value` + `\n` writes; projected from the profile to
-recover a meaningful fraction of the 2× on the 7 shapes. Gated by the
-byte-identity battery (canonical output must stay parse(emit(d)) == d
-and byte-identical across all four bindings) — an engine-wave item,
-owner priority. The roundtrip 9/9 and loads 9/9 cells stand regardless.
+**B5 update — closed to three shapes (2026-12-15, same day):** the
+lever shipped. teptris-rs #96 dumped the Value through the engine
+writer's fused op-stream (no builder DOM; byte-parity pinned against
+the parsed-document emit) and dropped the per-key CString allocation;
+the engine round added the emit/writer fast paths (bare-key direct
+write, two-digit int writer, single-reserve literal-string write,
+single-pass section-less children, emit pre-size from doc->src_len,
+writer section-frame freelist). Dumps vs toml 1.2.3, best-of-40, two
+runs: **5/9 wins** (array_heavy 1.23×, datetime_heavy ~15×, mixed
+~11×, scalar_float 1.03×, scalar_int 1.07×), scalar_string parity,
+three named losses at 0.85-0.89× (cargo_like, deep_tables,
+table_heavy). The residual is the op-encode + writer constant factor
+on section-heavy shapes (the encode is ~15-25% of the dump time; the
+writer alone already beats toml on every shape) — an accepted, named
+floor. The roundtrip 9/9 and loads 9/9 cells stand regardless.
 
 ## Competitor version sweep at this refresh (2026-12-15)
 

@@ -7,6 +7,14 @@ as they land on main.
 ## [Unreleased]
 
 ### Changed
+- Emit and writer fast paths (the B5 lever's engine half): the shared
+  writer layer gains a bare-key direct path (no stack round-trip), a
+  two-digit integer writer and a single-reserve literal-string write;
+  the document emitter runs one child pass on section-less tables and
+  pre-sizes the output from the parse input (doc->src_len); the
+  streaming writer recycles section frames through a freelist (was a
+  ~300 B calloc/free per section).
+  C emit 281-906 MB/s (was 262-757).
 - Competitor pins refreshed: bench.yml and the bench-container
   Dockerfile move toml11 v4.2.0 -> v4.4.0 and tomlplusplus v3.4.0 ->
   v3.5.1, re-measured in run 6 (BEST-EVER.md cells + benchmarks/LEDGER.md):
