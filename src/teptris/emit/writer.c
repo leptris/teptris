@@ -93,6 +93,8 @@ struct teptris_writer {
     size_t key_len;
     char key_buf[W_KEY_INLINE];
     wframe *top;
+    wframe *free_top; /* recycled frames: a section push/close pair no
+                         longer calloc/frees a ~300-byte frame each */
     int finished;
     teptris_status st;
 };
@@ -120,6 +122,11 @@ void teptris_writer_free(teptris_writer *w)
     while (w->top != NULL) {
         wframe *f = w->top;
         w->top = f->down;
+        free(f);
+    }
+    while (w->free_top != NULL) {
+        wframe *f = w->free_top;
+        w->free_top = f->down;
         free(f);
     }
     free(w->out.p);
@@ -150,13 +157,23 @@ static void w_clear_key(teptris_writer *w)
 static wframe *w_push(teptris_writer *w, int kind, const char *k,
                       size_t klen)
 {
-    wframe *f = calloc(1, sizeof(*f));
-    if (f == NULL) {
-        w->st = TEPTRIS_ERR_ALLOC;
-        return NULL;
+    wframe *f = w->free_top;
+    if (f != NULL) {
+        w->free_top = f->down;
+        f->kind = kind;
+        f->key = NULL;
+        f->key_len = 0;
+        f->first = 0;
+        f->saw_subtable = 0;
+    } else {
+        f = calloc(1, sizeof(*f));
+        if (f == NULL) {
+            w->st = TEPTRIS_ERR_ALLOC;
+            return NULL;
+        }
+        f->kind = kind;
     }
     f->down = w->top;
-    f->kind = kind;
     if (k != NULL) {
         memcpy(f->key_buf, k, klen);
         f->key_buf[klen] = '\0';
@@ -537,7 +554,8 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
             }
             int kind = f->kind;
             w->top = f->down;
-            free(f);
+            f->down = w->free_top; /* recycle: sections push/close in cycles */
+            w->free_top = f;
             if (kind == F_ARRAY) {
                 eb_c(&w->out, ']');
                 w_end_line(w);

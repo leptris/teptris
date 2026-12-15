@@ -130,14 +130,20 @@ static void emit_section(ebuf *b, const char *prefix, size_t plen,
 static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
                                 const teptris_node *t)
 {
+    bool any_section = false;
     for (size_t i = 0; i < t->as.table.len; i++) {
         const teptris_node *v = t->as.table.entries[i].value;
-        if (!is_section(v)) {
-            emit_key(b, t->as.table.entries[i].key);
-            eb_str(b, " = ");
-            emit_value(b, v);
-            eb_c(b, '\n');
+        if (is_section(v)) {
+            any_section = true;
+            continue;
         }
+        emit_key(b, t->as.table.entries[i].key);
+        eb_str(b, " = ");
+        emit_value(b, v);
+        eb_c(b, '\n');
+    }
+    if (!any_section) {
+        return;
     }
     for (size_t i = 0; i < t->as.table.len; i++) {
         const teptris_node *v = t->as.table.entries[i].value;
@@ -154,7 +160,9 @@ teptris_status teptris_emit_document(const teptris_document *doc, char **buf,
         return TEPTRIS_ERR_ARG;
     }
     ebuf b = {0, 0, 0, TEPTRIS_OK};
-    eb_reserve(&b, 256);
+    /* canonical TOML is ~the input's length: pre-size from the parse
+     * input so the doubling realloc chain never runs */
+    eb_reserve(&b, doc->src_len != 0 ? doc->src_len + 64 : 256);
     emit_table_children(&b, NULL, 0, doc->root);
     if (b.st != TEPTRIS_OK) {
         return b.st;

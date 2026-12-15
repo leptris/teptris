@@ -1029,3 +1029,61 @@ shapes (scalar_int 5.39 ms, 2.1x — the widest margin in the matrix)
 while its scalar_float serializer stays slow (187 ms); toml11 4.4 is
 faster than 4.2 on the small shapes (min 26.8x vs the old 3.4x) and
 still the slowest on the large ones (231x max).
+
+## Run 7 — emit/writer fast-path round at engine 0.3.36 (2026-12-15, Darwin arm64 M1 Max)
+
+Same pins as run 6 (toml11 v4.4.0, tomlplusplus v3.5.1, tomlc99
+29076df, tomlc17 d7e91db, cpptoml v0.1.1), same recipe (Release+LTO,
+seed 42 corpus, warmup 1, min-of-10), after the emit/writer fast
+paths: bare-key direct write in the shared layer, two-digit integer
+writer, single-reserve literal-string write, single-pass section-less
+table children, document-emit pre-size from the parse input
+(doc->src_len), writer section-frame freelist. A writer first-feed
+pre-size hint was measured and DROPPED (it regressed array_heavy
+1.57 -> 2.03 ms on the binding tier).
+
+| shape | teptris parse | best competitor parse | teptris emit | toml++ emit | toml11 emit |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 507 MB/s | tomlc17 107 (4.7x) | 723 MB/s | 142 (5.1x) | 8 (88.7x) |
+| cargo_like | 389 MB/s | tomlplusplus 86 (4.5x) | 561 MB/s | 163 (3.4x) | 25 (22.4x) |
+| datetime_heavy | 547 MB/s | cpptoml 100 (5.5x) | 883 MB/s | 223 (4.0x) | 19 (46.0x) |
+| deep_tables | 391 MB/s | tomlc99 84 (4.7x) | 555 MB/s | 182 (3.0x) | 24 (23.2x) |
+| mixed | 412 MB/s | tomlc17 101 (4.1x) | 390 MB/s | 97 (4.0x) | 27 (14.6x) |
+| scalar_float | 379 MB/s | cpptoml 61 (6.2x) | 283 MB/s | 48 (5.9x) | 26 (11.0x) |
+| scalar_int | 394 MB/s | cpptoml 40 (9.8x) | 654 MB/s | 172 (3.8x) | 20 (32.7x) |
+| scalar_string | 543 MB/s | tomlplusplus 109 (5.0x) | 681 MB/s | 213 (3.2x) | 23 (29.8x) |
+| table_heavy | 413 MB/s | cpptoml 65 (6.4x) | 386 MB/s | 107 (3.6x) | 17 (22.4x) |
+
+Parse: teptris fastest on every shape, 4.1-9.8x the best competitor.
+Emit: teptris 3.0-5.9x tomlplusplus, 11-89x toml11 — C emit 281-906
+MB/s (run 6: 262-757; the emit fast paths gain 7-31% by shape).
+
+Cross-run note: the slow competitors' timings swing hard between runs
+on the same host (tomlplusplus scalar_float emit 30-187 ms,
+tomlc99 array_heavy parse 6-22 MB/s across the day's sweeps), so the
+ratio ranges move with the run; the paired numbers above are this
+sweep's. teptris's own numbers are stable inside ~5%.
+
+## rs dumps after the fused writer (2026-12-15, Darwin arm64 M1 Max)
+
+teptris-rs `dump(&Value)` now takes the fused writer op-stream path
+(teptris-rs #96: no builder DOM, no per-key CString) — the B5 lever.
+Binding tier, best-of-40, two clean runs (same host, toml 1.2.3):
+
+| shape | teptris dumps | toml 1.2.3 dumps | verdict |
+| --- | --- | --- | --- |
+| array_heavy | 1.53 ms | 1.88 ms | win 1.23x |
+| cargo_like | 0.98 | 0.83 | loss 0.85x |
+| datetime_heavy | 1.70 | 25.17 | win ~15x |
+| deep_tables | 0.65 | 0.56 | loss 0.86x |
+| mixed | 1.57 | 16.87 | win ~11x |
+| scalar_float | 5.92 | 6.11 | win 1.03x |
+| scalar_int | 2.65 | 2.84 | win 1.07x |
+| scalar_string | 2.81 | 2.80 | parity |
+| table_heavy | 3.92 | 3.48 | loss 0.89x |
+
+From the pre-fix B5 standing (2/9; 7 losses at 0.37-0.53x) to 5 wins
++ 1 parity + 3 named losses at 0.85-0.89x. The residual is the
+op-encode + writer constant factor on section-heavy shapes (the
+encode is ~15-25% of the dump time; the writer alone already beats
+toml on every shape). Roundtrip (load+dump) 9/9 at 2.4-11x.
