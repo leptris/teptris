@@ -225,6 +225,23 @@ byte-identity battery (canonical output must stay parse(emit(d)) == d
 and byte-identical across all four bindings) — an engine-wave item,
 owner priority. The roundtrip 9/9 and loads 9/9 cells stand regardless.
 
+## Competitor version sweep at this refresh (2026-12-15)
+
+Every ledger cell's competitor, at its current registry version:
+toml 1.2.3+spec-1.1.0 (2026-11-25), toml_edit 0.25.21 (2026-11-25),
+rtoml 0.14.0 (2026-10-12), tomli 2.5.0 (2026-10-07), tomlkit 0.15.3
+(2026-11-24), smol-toml 1.9.1 (2026-10-09), toml(npm) 5.0.1
+(2026-10-12), tomlrb 3.0.0 (2026-10-15), tomlib 0.7.3 (2024-11-29),
+tomlplusplus v3.5.1 (2026-11-22), toml11 v4.4.0. The py/js/ruby
+lang-tier and binding-bench lanes install competitors UNPINNED and so
+measure the current versions on every push; only the C engine bench
+lane pins (toml11 v4.2.0, tomlplusplus v3.4.0) for reproducible
+evidence — v3.5.1 tomlplusplus and v4.3/v4.4 toml11 exist upstream and
+the pin bumps ride the next C bench refresh. The one cell this sweep forced a
+re-measure of is the rs dumps/parse pair (B5) — the 1.2 major rewrite
+postdated the 2026-11-02 evidence; every other competitor moved within
+the margins the standing cells already absorb.
+
 ## E5 - error spans (2026-10-21)
 
 teptris_error carries start_offset/end_offset (point spans, byte
