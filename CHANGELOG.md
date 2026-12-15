@@ -7,6 +7,11 @@ as they land on main.
 ## [Unreleased]
 
 ### Changed
+- Competitor pins refreshed: bench.yml and the bench-container
+  Dockerfile move toml11 v4.2.0 -> v4.4.0 and tomlplusplus v3.4.0 ->
+  v3.5.1, re-measured in run 6 (BEST-EVER.md cells + benchmarks/LEDGER.md):
+  parse 4.0-18.0x the best competitor (364-559 MB/s), emit 2.1-33x
+  tomlplusplus / 27-231x toml11 (262-757 MB/s).
 - Ledger refresh (BEST-EVER.md): re-measured the Rust surface against
   toml 1.2.3 (the 1.2 serializer rewrite, 2026-11-04→11-25) — parse
   stays 9/9 (3.4-55x) and roundtrip stays 9/9 (2.1-38.6x); dumps is
