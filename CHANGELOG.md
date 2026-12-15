@@ -6,6 +6,15 @@ as they land on main.
 
 ## [Unreleased]
 
+### Changed
+- Ledger refresh (BEST-EVER.md): re-measured the Rust surface against
+  toml 1.2.3 (the 1.2 serializer rewrite, 2026-11-04→11-25) — parse
+  stays 9/9 (3.4-55x) and roundtrip stays 9/9 (2.1-38.6x); dumps is
+  now an honestly-recorded 2/9 (B5: the seven scalar/table losses at a
+  stable 0.37-0.53x, profiled floor, and the planned emit-walk lever).
+  The serde cells are retired with the owner ruling that removed serde
+  from teptris-rs (serde users use yeptris).
+
 ## [0.3.36] - 2026-12-13
 
 ### Fixed
