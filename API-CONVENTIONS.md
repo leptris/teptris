@@ -26,7 +26,8 @@ is that documentation; the error-message half lives in
 - Deliberate divergences: the `Teptris::TOML` namespace (Tomlib mounts
   the module at the top level — a second TOML gem cannot own that
   name); additive `load_batch`/`load_lazy`/`load_doc`/`dump_doc`/
-  `dump_json_natural`/Descriptor.
+  `dump_json_natural`/Descriptor; `ParseError#span` (E5 byte-offset
+  range beyond Tomlib's line/column).
 
 ## Rust — aligned to the `toml` crate
 

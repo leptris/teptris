@@ -81,11 +81,11 @@ inside and silence on stdout/stderr.
 
 | check | standing |
 | --- | --- |
-| unit + corpus suites | 196/196 green (scalars, datetimes, table define-semantics, errors with line:col + byte spans, emit goldens incl. the canonical-form reference artifact, roundtrip property, schema validation: the 2020-12 practical subset + tombi's Definition A suite at 1173/1173 + the four TOML/JSON policies + vendored cargo-like/pyproject-like manifests — [SCHEMAS.md](SCHEMAS.md)) |
+| unit + corpus suites | 217/217 green (scalars, datetimes, table define-semantics, errors with line:col + byte spans, emit goldens incl. the canonical-form reference artifact, roundtrip property, schema validation: the 2020-12 practical subset + tombi's Definition A suite at 1173/1173 + the four TOML/JSON policies + vendored cargo-like/pyproject-like manifests — [SCHEMAS.md](SCHEMAS.md)) |
 | roundtrip property | parse → emit → parse tree equality + emit byte-stability over the corpus |
 | ASAN | full suite green + fuzz smoke (truncations, mutations, random bytes) clean |
-| parse matrix vs C/C++ references | teptris 367–541 MB/s, fastest on every shape vs tomlc99, tomlc17, cpptoml, toml11, tomlplusplus (4.2–6.8× the best competitor, run 5, 2026-10-19) — `benchmarks/LEDGER.md` |
-| emit matrix | 264–768 MB/s, 3.1–57× tomlplusplus / 3.4–430× toml11 (run 5) — `benchmarks/LEDGER.md` |
+| parse matrix vs C/C++ references | teptris 379–547 MB/s, fastest on every shape vs tomlc99, tomlc17, cpptoml, toml11, tomlplusplus (4.1–9.8× the best competitor, run 7, 2026-12-15, M1 Max, min-of-10, pins toml11 v4.4.0 / tomlplusplus v3.5.1); the reproducible container X2 run at engine 0.3.38 (2026-12-16, ubuntu-24.04 x86_64) reads 304–838 MB/s, 2.8–6.2× — `benchmarks/LEDGER.md` |
+| emit matrix | teptris 281–906 MB/s, 3.0–5.9× tomlplusplus / 11–89× toml11 (run 7, 2026-12-15); the 0.3.38 writer round adds a measured +0.5–62.5% emit A/B (run 8, 2026-12-16) — `benchmarks/LEDGER.md` |
 | bindings | teptris-ruby, teptris-py, teptris-rs, teptris-ts — the tier verdicts live in `BEST-EVER.md` |
 | toml-test (BurntSushi) | **100%** — 720/720 on the 1.1 view (pin 96fd088); the 1.0 view is 708/9 — the 9 accepts are TOML 1.1-legalized constructs, documented in `scripts/toml-test-run.sh` |
 | differential vs the reference implementation | **zero divergence** — `scripts/differential.py` (CLI natural-JSON vs a tomllib value-tree oracle): 266/266 toml-test valid cases + the 9-shape corpus; wired into the ci and fuzz lanes |
