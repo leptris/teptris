@@ -14,6 +14,7 @@
 
 #include "teptris/common/chartype.h"
 #include "teptris/common/ryu/ryu_d2s.h"
+#include "teptris/common/simd.h"
 #include "teptris/dom/dom.h"
 
 typedef struct {
@@ -328,27 +329,44 @@ static inline void emit_basic_bytes(ebuf *b, const char *s, size_t n)
 
 static inline void emit_string_value(ebuf *b, teptris_view s)
 {
-    bool literal = true;
+    if (s.len >= 16) {
+        /* long strings: one vector stop-scan (the parser's shared
+         * kernel), then the body is a straight memcpy */
+        if (tep_simd_str_stop(s.ptr, s.len, '\'', 0) == s.len) {
+            eb_reserve(b, s.len + 2);
+            if (b->st != TEPTRIS_OK) {
+                return;
+            }
+            char *w = b->p + b->len;
+            w[0] = '\'';
+            memcpy(w + 1, s.ptr, s.len);
+            w[s.len + 1] = '\'';
+            b->len += s.len + 2;
+            return;
+        }
+        emit_basic_bytes(b, s.ptr, s.len);
+        return;
+    }
+    /* short strings: optimistic literal in ONE pass — write the bytes
+     * as they are scanned; the first byte that forbids a literal
+     * aborts the scan and the basic-string path rewrites from the same
+     * output offset (the optimistic bytes never advance b->len) */
+    eb_reserve(b, s.len + 2);
+    if (b->st != TEPTRIS_OK) {
+        return;
+    }
+    char *w = b->p + b->len;
+    w[0] = '\'';
     for (size_t i = 0; i < s.len; i++) {
         unsigned char c = (unsigned char)s.ptr[i];
         if (c == '\'' || (c < 0x20 && c != '\t') || c == 0x7F) {
-            literal = false;
-            break;
-        }
-    }
-    if (literal) {
-        eb_reserve(b, s.len + 2);
-        if (b->st != TEPTRIS_OK) {
+            emit_basic_bytes(b, s.ptr, s.len);
             return;
         }
-        char *w = b->p + b->len;
-        w[0] = '\'';
-        memcpy(w + 1, s.ptr, s.len);
-        w[s.len + 1] = '\'';
-        b->len += s.len + 2;
-        return;
+        w[i + 1] = s.ptr[i];
     }
-    emit_basic_bytes(b, s.ptr, s.len);
+    w[s.len + 1] = '\'';
+    b->len += s.len + 2;
 }
 
 /* Worst-case quoted-key length: 6 bytes per input byte (\u00XX) + 2 quotes. */
@@ -418,15 +436,23 @@ static inline size_t key_to_buf(char *dst, teptris_view key)
 
 static inline void emit_key(ebuf *b, teptris_view key)
 {
-    /* bare-key fast path: straight into the output buffer (one copy,
-     * no stack round-trip) — bare keys are the overwhelming majority */
+    /* bare-key fast path: scan and write in one pass (one copy, no
+     * stack round-trip) — bare keys are the overwhelming majority. A
+     * non-bare byte aborts before b->len moves and the quoting path
+     * rewrites from the same offset. */
     if (key.len > 0) {
+        eb_reserve(b, key.len + 1);
+        if (b->st != TEPTRIS_OK) {
+            return;
+        }
+        char *w = b->p + b->len;
         size_t i = 0;
         while (i < key.len && tep_is_barekey((unsigned char)key.ptr[i])) {
+            w[i] = key.ptr[i];
             i++;
         }
         if (i == key.len) {
-            eb_put(b, key.ptr, key.len);
+            b->len += key.len;
             return;
         }
     }
