@@ -79,28 +79,29 @@ enum {
 typedef struct wframe {
     struct wframe *down;
     int kind;
-    char *key;             /* TBL section component; AOT key; else NULL
-                              (always points INTO key_buf when set) */
-    size_t key_len;
-    char key_buf[W_KEY_INLINE];
     int first;             /* inline separator state */
     int saw_subtable;      /* TBL: a nested section was opened under us */
+    size_t path_prev;      /* writer path length before this frame's key */
 } wframe;
 
 struct teptris_writer {
     ebuf out;
-    char *key; /* pending key (points INTO key_buf when set) */
+    ebuf path; /* cached dotted path of the open keyed chain (header
+                  text, emit_key-quoted): a section header copies it
+                  instead of re-walking and re-quoting every ancestor */
+    const char *key; /* pending key (points INTO the feed buffer; copied
+                        into key_buf only when the chunk ends on it) */
     size_t key_len;
+    int key_owned;
     char key_buf[W_KEY_INLINE];
     wframe *top;
     wframe *free_top; /* recycled frames: a section push/close pair no
-                         longer calloc/frees a ~300-byte frame each */
+                         longer calloc/frees a frame each */
     int finished;
     teptris_status st;
 };
 
-static wframe *w_push(teptris_writer *w, int kind, const char *k,
-                      size_t klen);
+static wframe *w_push(teptris_writer *w, int kind, size_t path_prev);
 
 teptris_writer *teptris_writer_new(void)
 {
@@ -108,7 +109,7 @@ teptris_writer *teptris_writer_new(void)
     if (w != NULL) {
         /* implicit root table: tracks root-level value/sub-table
          * ordering; never closed by CLOSE */
-        w_push(w, F_TABLE, NULL, 0);
+        w_push(w, F_TABLE, 0);
         w->st = TEPTRIS_OK;
     }
     return w;
@@ -130,21 +131,30 @@ void teptris_writer_free(teptris_writer *w)
         free(f);
     }
     free(w->out.p);
+    free(w->path.p);
     free(w);
 }
 
-static void w_take_key(teptris_writer *w, const char *k, size_t klen)
+static void w_take_key(teptris_writer *w, const char *k, size_t klen,
+                       int at_end)
 {
     /* NULL means "no key"; the empty key stays PENDING as a present
-     * but zero-length buffer (the parse side accepts '' = 1, so the
+     * but zero-length view (the parse side accepts '' = 1, so the
      * writer must emit it via emit_key) */
     if (klen >= W_KEY_INLINE) {
         w->st = TEPTRIS_ERR_ARG; /* the grammar caps keys at 255 */
         return;
     }
-    memcpy(w->key_buf, k, klen);
-    w->key_buf[klen] = '\0';
-    w->key = w->key_buf;
+    if (at_end) {
+        /* the feed buffer may die after this call; a key pending at
+         * the chunk boundary needs its own copy */
+        memcpy(w->key_buf, k, klen);
+        w->key = w->key_buf;
+        w->key_owned = 1;
+    } else {
+        w->key = k; /* zero-copy: consumed within this feed call */
+        w->key_owned = 0;
+    }
     w->key_len = klen;
 }
 
@@ -152,17 +162,15 @@ static void w_clear_key(teptris_writer *w)
 {
     w->key = NULL;
     w->key_len = 0;
+    w->key_owned = 0;
 }
 
-static wframe *w_push(teptris_writer *w, int kind, const char *k,
-                      size_t klen)
+static wframe *w_push(teptris_writer *w, int kind, size_t path_prev)
 {
     wframe *f = w->free_top;
     if (f != NULL) {
         w->free_top = f->down;
         f->kind = kind;
-        f->key = NULL;
-        f->key_len = 0;
         f->first = 0;
         f->saw_subtable = 0;
     } else {
@@ -173,42 +181,21 @@ static wframe *w_push(teptris_writer *w, int kind, const char *k,
         }
         f->kind = kind;
     }
+    f->path_prev = path_prev;
     f->down = w->top;
-    if (k != NULL) {
-        memcpy(f->key_buf, k, klen);
-        f->key_buf[klen] = '\0';
-        f->key = f->key_buf;
-        f->key_len = klen;
-    }
     w->top = f;
     return f;
 }
 
-/* dotted path of all keyed frames down the stack, outermost first;
- * with_tail appends the pending key as the last component */
-static void w_path(teptris_writer *w, int with_tail)
+/* append the pending key to the cached path (dotted; outermost first) */
+static void w_path_append_key(teptris_writer *w)
 {
-    wframe *stack[600];
-    int n = 0;
-    for (wframe *f = w->top; f != NULL && n < 600; f = f->down) {
-        stack[n++] = f;
+    if (w->path.len > 0) {
+        eb_c(&w->path, '.');
     }
-    int first = 1;
-    for (int i = n - 1; i >= 0; i--) {
-        wframe *f = stack[i];
-        if ((f->kind == F_TABLE || f->kind == F_AOT) && f->key != NULL) {
-            if (!first) {
-                eb_c(&w->out, '.');
-            }
-            emit_key(&w->out, (teptris_view){f->key, f->key_len});
-            first = 0;
-        }
-    }
-    if (with_tail && w->key != NULL) {
-        if (!first) {
-            eb_c(&w->out, '.');
-        }
-        emit_key(&w->out, (teptris_view){w->key, w->key_len});
+    emit_key(&w->path, (teptris_view){w->key, w->key_len});
+    if (w->path.st != TEPTRIS_OK) {
+        w->st = w->path.st;
     }
 }
 
@@ -218,7 +205,7 @@ static void w_sep(teptris_writer *w)
     (void)w;
 }
 
-static void w_sep_val(teptris_writer *w, wframe *f)
+static inline void w_sep_val(teptris_writer *w, wframe *f)
 {
     if (f->first) {
         eb_put(&w->out, ", ", 2);
@@ -229,9 +216,24 @@ static void w_sep_val(teptris_writer *w, wframe *f)
 /* emit "key = " in a section/inline-table context; arrays take bare
  * values with separators; inline-table pairs take a ", " before every
  * pair but the first */
-static void w_keyed_prefix(teptris_writer *w)
+static inline void w_keyed_prefix(teptris_writer *w)
 {
     wframe *f = w->top;
+    if (f != NULL && f->kind == F_TABLE) {
+        /* the common section-value path, first: no frame-kind cascade */
+        if (w->key == NULL) {
+            w->st = TEPTRIS_ERR_ARG;
+            return;
+        }
+        if (f->saw_subtable) {
+            w->st = TEPTRIS_ERR_STATE; /* value after a nested table header */
+            return;
+        }
+        emit_key(&w->out, (teptris_view){w->key, w->key_len});
+        eb_put(&w->out, " = ", 3);
+        w_clear_key(w);
+        return;
+    }
     if (f != NULL && f->kind == F_ARRAY) {
         w_sep_val(w, f);
         return;
@@ -252,13 +254,40 @@ static void w_keyed_prefix(teptris_writer *w)
     w_clear_key(w);
 }
 
-static void w_end_line(teptris_writer *w)
+static inline void w_end_line(teptris_writer *w)
 {
     wframe *f = w->top;
     if (f == NULL || f->kind == F_TABLE) {
         eb_c(&w->out, '\n');
     }
     /* inside inline arrays/tables the separator or close comes next */
+}
+
+static inline uint32_t rd_le32(const uint8_t *p)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    uint32_t u;
+    memcpy(&u, p, 4);
+    return u;
+#else
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+#endif
+}
+
+static inline uint64_t rd_le64(const uint8_t *p)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    uint64_t u;
+    memcpy(&u, p, 8);
+    return u;
+#else
+    uint64_t u = 0;
+    for (int b = 0; b < 8; b++) {
+        u |= (uint64_t)p[b] << (8 * b);
+    }
+    return u;
+#endif
 }
 
 teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
@@ -270,11 +299,23 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
     if (w->finished) {
         return TEPTRIS_ERR_STATE;
     }
+    if (w->out.p == NULL && len > 0) {
+        eb_reserve(&w->out, len);
+        if (w->out.st != TEPTRIS_OK) {
+            return w->out.st;
+        }
+    }
     size_t i = 0;
     while (i < len && w->st == TEPTRIS_OK) {
         uint8_t op = ops[i++];
         switch (op) {
         case W_END:
+            if (w->key != NULL && !w->key_owned) {
+                /* keep a pending key alive past this feed buffer */
+                memcpy(w->key_buf, w->key, w->key_len);
+                w->key = w->key_buf;
+                w->key_owned = 1;
+            }
             return w->st;
         case W_KEY: {
             if (i >= len) {
@@ -286,7 +327,8 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w->st = TEPTRIS_ERR_ARG;
                 break;
             }
-            w_take_key(w, (const char *)ops + i, klen);
+            w_take_key(w, (const char *)ops + i, klen,
+                       i + klen == len);
             i += klen;
             break;
         }
@@ -295,10 +337,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w->st = TEPTRIS_ERR_ARG;
                 break;
             }
-            uint32_t vlen = (uint32_t)ops[i] |
-                            ((uint32_t)ops[i + 1] << 8) |
-                            ((uint32_t)ops[i + 2] << 16) |
-                            ((uint32_t)ops[i + 3] << 24);
+            uint32_t vlen = rd_le32(ops + i);
             i += 4;
             if (i + vlen > len) {
                 w->st = TEPTRIS_ERR_ARG;
@@ -319,10 +358,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w->st = TEPTRIS_ERR_ARG;
                 break;
             }
-            uint64_t u = 0;
-            for (int b = 0; b < 8; b++) {
-                u |= (uint64_t)ops[i + b] << (8 * b); /* little-endian */
-            }
+            uint64_t u = rd_le64(ops + i);
             int64_t v;
             memcpy(&v, &u, 8);
             i += 8;
@@ -339,10 +375,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w->st = TEPTRIS_ERR_ARG;
                 break;
             }
-            uint64_t u = 0;
-            for (int b = 0; b < 8; b++) {
-                u |= (uint64_t)ops[i + b] << (8 * b); /* little-endian */
-            }
+            uint64_t u = rd_le64(ops + i);
             double d;
             memcpy(&d, &u, 8);
             i += 8;
@@ -379,14 +412,9 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 break;
             }
             teptris_datetime dt;
-            uint64_t yr = 0, off = 0, ns = 0;
-            for (int b = 0; b < 8; b++) {
-                yr |= (uint64_t)ops[i + 1 + b] << (8 * b); /* LE */
-                off |= (uint64_t)ops[i + 18 + b] << (8 * b);
-            }
-            for (int b = 0; b < 4; b++) {
-                ns |= (uint64_t)ops[i + 14 + b] << (8 * b);
-            }
+            uint64_t yr = rd_le64(ops + i + 1);
+            uint64_t off = rd_le64(ops + i + 18);
+            uint64_t ns = rd_le32(ops + i + 14);
             dt.year = (int32_t)yr;
             dt.month = ops[i + 9];
             dt.day = ops[i + 10];
@@ -409,10 +437,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w->st = TEPTRIS_ERR_ARG;
                 break;
             }
-            uint32_t tlen = (uint32_t)ops[i] |
-                            ((uint32_t)ops[i + 1] << 8) |
-                            ((uint32_t)ops[i + 2] << 16) |
-                            ((uint32_t)ops[i + 3] << 24);
+            uint32_t tlen = rd_le32(ops + i);
             i += 4;
             if (i + tlen > len) {
                 w->st = TEPTRIS_ERR_ARG;
@@ -442,14 +467,16 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w->st = TEPTRIS_ERR_ARG;
                 break;
             }
+            size_t prev_len = w->path.len;
             if (t != NULL && t->kind == F_AOT) {
-                /* element: [[path]] header, keyless frame */
-                w_sep(w);
+                /* element: [[path]] header (the AOT's cached path),
+                 * keyless frame inheriting it */
                 eb_put(&w->out, "[[", 2);
-                w_path(w, 0);
+                eb_put(&w->out, w->path.p != NULL ? w->path.p : "",
+                       w->path.len);
                 eb_put(&w->out, "]]\n", 3);
                 w_clear_key(w);
-                w_push(w, F_TABLE, NULL, 0);
+                w_push(w, F_TABLE, prev_len);
                 break;
             }
             if (w->key == NULL) {
@@ -460,14 +487,15 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 t->saw_subtable = 1;
             }
             w_sep(w);
+            w_path_append_key(w);
+            if (w->st != TEPTRIS_OK) {
+                break;
+            }
             eb_c(&w->out, '[');
-            w_path(w, 1);
+            eb_put(&w->out, w->path.p, w->path.len);
             eb_put(&w->out, "]\n", 2);
-            const char *k = w->key;
-            size_t klen = w->key_len;
-            w->key = NULL;
-            w->key_len = 0;
-            w_push(w, F_TABLE, k, klen);
+            w_clear_key(w);
+            w_push(w, F_TABLE, prev_len);
             break;
         }
         case W_BEGIN_AOT: {
@@ -483,11 +511,13 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
             if (t != NULL) {
                 t->saw_subtable = 1;
             }
-            const char *k = w->key;
-            size_t klen = w->key_len;
-            w->key = NULL;
-            w->key_len = 0;
-            w_push(w, F_AOT, k, klen);
+            size_t prev_len = w->path.len;
+            w_path_append_key(w);
+            if (w->st != TEPTRIS_OK) {
+                break;
+            }
+            w_clear_key(w);
+            w_push(w, F_AOT, prev_len);
             break;
         }
         case W_BEGIN_ARRAY: {
@@ -515,7 +545,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w_sep_val(w, t);
                 eb_c(&w->out, '[');
             }
-            w_push(w, F_ARRAY, NULL, 0);
+            w_push(w, F_ARRAY, w->path.len);
             break;
         }
         case W_BEGIN_INLINE_TABLE: {
@@ -543,7 +573,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 w_clear_key(w);
             }
             eb_c(&w->out, '{');
-            w_push(w, F_ITAB, NULL, 0);
+            w_push(w, F_ITAB, w->path.len);
             break;
         }
         case W_CLOSE: {
@@ -554,6 +584,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
             }
             int kind = f->kind;
             w->top = f->down;
+            w->path.len = f->path_prev; /* restore the parent section path */
             f->down = w->free_top; /* recycle: sections push/close in cycles */
             w->free_top = f;
             if (kind == F_ARRAY) {
