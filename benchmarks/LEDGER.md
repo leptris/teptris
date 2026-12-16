@@ -1087,3 +1087,61 @@ From the pre-fix B5 standing (2/9; 7 losses at 0.37-0.53x) to 5 wins
 op-encode + writer constant factor on section-heavy shapes (the
 encode is ~15-25% of the dump time; the writer alone already beats
 toml on every shape). Roundtrip (load+dump) 9/9 at 2.4-11x.
+
+## Run 8 — engine 0.3.38 writer round + binding dumps closeout (2026-12-16)
+
+Engine-side A/B (bench workflow, ubuntu-latest, base 0.3.37 vs head
+0.3.38, three interleaved reps-10 rounds; median MB/s, C TOML emit):
+array_heavy 808→882 (+9.2%), cargo_like 820→884 (+7.7%), deep_tables
+932→991 (+6.3%), mixed 528→546 (+3.4%), table_heavy 593→607 (+2.4%),
+scalar_int 1071→1084 (+1.2%), scalar_float 364→367 (+0.9%),
+datetime_heavy 1597→1605 (+0.5%), scalar_string 847→1377 (+62.5% —
+the SIMD literal scan). The conformance/natural-JSON emit modes are
+neutral (0.94–1.00×): the round targets TOML emit and the writer
+op-stream.
+
+Container X2 at engine 0.3.38 (2026-12-16, ubuntu-24.04 x86_64,
+pinned competitors as run 6/7, min-of-10):
+
+| shape | teptris parse | best competitor parse | ratio | teptris emit |
+| --- | --- | --- | --- | --- |
+| array_heavy | 1.185 ms / 608 MB/s | tomlplusplus 6.400 ms | 5.40x | 1123 MB/s |
+| cargo_like | 0.629 / 563 | cpptoml 2.449 | 3.89x | 1232 MB/s |
+| datetime_heavy | 2.299 / 471 | cpptoml 6.359 | 2.77x | 1762 MB/s |
+| deep_tables | 0.398 / 611 | tomlplusplus 2.005 | 5.04x | 1168 MB/s |
+| mixed | 0.728 / 599 | tomlplusplus 3.863 | 5.31x | 741 MB/s |
+| scalar_float | 4.828 / 304 | cpptoml 17.165 | 3.56x | 458 MB/s |
+| scalar_int | 2.359 / 541 | cpptoml 11.259 | 4.77x | 1380 MB/s |
+| scalar_string | 1.549 / 838 | tomlplusplus 6.457 | 4.17x | 2015 MB/s |
+| table_heavy | 1.607 / 699 | cpptoml 9.918 | 6.17x | 845 MB/s |
+
+Parse: teptris fastest on every shape, 2.8–6.2× the best competitor
+across hosts (the M1 Max run 7 reads 4.1–9.8× on the same pins —
+cross-host scatter documented above). Container emit reads
+458–2015 MB/s (teptris-only; competitor emit is the run-7 local
+matrix).
+
+Binding dumps closeout (GitHub Actions ubuntu-26.04 x86_64; engine
+0.3.38):
+
+- **Rust** (best-of-20, toml 1.2.3 / toml_edit 0.25): dumps 9/9 wins,
+  1.68–20.72× (table_heavy 1.68×, cargo_like 1.73×, array_heavy
+  1.74×, deep_tables 1.93×, scalar_int 2.08×, scalar_float 2.19×,
+  scalar_string 2.19×, mixed 10.45×, datetime_heavy 20.72×); roundtrip
+  9/9 at 2.95–13.83× (3.0–7.6× vs toml_edit); loads 9/9 at
+  2.21–10.92×. The fused writer dump + single-pass leaf tables (rs
+  #98) closed the B5 trio.
+- **Python** (best-of-40): dumps vs rtoml 9/9 wins at 1.37–3.86×
+  (array_heavy 1.67× — the 0.93× loss is closed by the one-reserve
+  op encoder + the engine writer round), tomli-w 11.1–32.4×, tomlkit
+  16.8–104.9×; native roundtrip 9/9 at 2.98–14.0×.
+- **Ruby** (best-of-40; native best-of-5): dumps vs tomlib 9/9 wins
+  at 6.54–14.84×; native roundtrip 9/9 at 10.9–3,638×.
+- **JavaScript** (best-of-20): dumps 9/9 wins vs smol-toml at
+  1.03–2.39× (scalar_string 1.03×, scalar_float 1.06×, array_heavy
+  1.12×, scalar_int 1.22×, cargo_like 1.56×, table_heavy 1.61×,
+  mixed 1.93×, deep_tables 1.99×, datetime_heavy 2.39×), the
+  keyed-float / array-number / numeric-run JS encoder fast paths plus
+  the engine writer round closing the previous near-ties; @iarna
+  3.24–5.01× on 8 dump shapes (array-heavy reject), @ltd/j-toml
+  1.21–51.85× on 9; native roundtrip 9/9 at 4.3–17.4× (best-of-40).
