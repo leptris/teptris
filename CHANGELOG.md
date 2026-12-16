@@ -6,6 +6,21 @@ as they land on main.
 
 ## [Unreleased]
 
+### Changed
+- Emit/writer second fast-path round: the streaming writer caches the
+  dotted section path (a header copies the prebuilt path instead of
+  re-walking and re-quoting every ancestor), takes pending keys
+  zero-copy from the op stream (copying only at a chunk boundary),
+  decodes LE scalars/offsets with a memcpy fast path, pre-sizes the
+  output from the op-stream length and fast-paths the section
+  key/value prefix; the shared emit layer writes bare keys and literal
+  strings in one pass (optimistic for short strings, the parser's SIMD
+  stop-scan for long ones). Measured on the Rust binding dump tier
+  (M1 Max, best-of-40): all 9 shapes ahead of toml 1.2.3 (cargo_like
+  0.85x -> 1.05-1.08x, deep_tables 0.86x -> 1.23-1.29x, table_heavy
+  0.89x -> 1.08-1.12x); Python dumps array_heavy flips from 0.93x to
+  ahead of rtoml in local measurement.
+
 ## [0.3.37] - 2026-12-15
 
 ### Changed

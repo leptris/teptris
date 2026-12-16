@@ -466,3 +466,26 @@ TEST(Writer, DatetimeTextRejectsTruncatedAndTrailing)
               TEPTRIS_ERR_ARG);
     teptris_writer_free(w);
 }
+
+TEST(Writer, ChunkedFeedKeepsPendingKeyAcrossCalls)
+{
+    /* a chunk ending exactly on the KEY op must keep the pending key
+     * bytes for the next feed call - the op stream is a stream, not
+     * one buffer (the zero-copy pending key copies at the boundary) */
+    std::vector<uint8_t> key;
+    put_key(key, "a");
+    std::vector<uint8_t> value;
+    put_int(value, 1);
+    value.push_back(0x00);
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    EXPECT_EQ(teptris_writer_feed(w, key.data(), key.size()), TEPTRIS_OK);
+    EXPECT_EQ(teptris_writer_feed(w, value.data(), value.size()),
+              TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    EXPECT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), "a = 1\n");
+    free(buf);
+    teptris_writer_free(w);
+}
