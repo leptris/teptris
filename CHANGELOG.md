@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.38] - 2026-12-16
+
 ### Changed
 - Emit/writer second fast-path round: the streaming writer caches the
   dotted section path (a header copies the prebuilt path instead of
