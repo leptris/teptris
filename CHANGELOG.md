@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.39] - 2026-12-21
+
 ### Added
 - Emit string-style option (`teptris_emit_options.string_style`):
   `TEPTRIS_STRING_STYLE_BASIC` emits every string value and quoted key
