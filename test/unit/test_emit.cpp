@@ -289,3 +289,89 @@ TEST(Emit, CanonicalReferenceArtifact)
     free(out);
     EXPECT_EQ(reemitted, golden);
 }
+
+TEST(Emit, BasicStringStyleMatchesRubyQuoting)
+{
+    teptris_document *doc = parse_ok(
+        "material = 'clay'\n"
+        "quoted = 'say \"hi\"'\n"
+        "apostrophe = \"it's\"\n"
+        "lines = \"a\\nb\\tc\"\n"
+        "esc = 'back\\slash'\n"
+        "ctrl = \"\\u0001\"\n"
+        "del = \"\\u007F\"\n"
+        "arr = ['a', \"b'c\"]\n"
+        "it = { s = 'x' }\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+    std::string basic = emit_toml_ex(doc, &opts);
+    EXPECT_EQ(basic,
+              "material = \"clay\"\n"
+              "quoted = \"say \\\"hi\\\"\"\n"
+              "apostrophe = \"it's\"\n"
+              "lines = \"a\\nb\\tc\"\n"
+              "esc = \"back\\\\slash\"\n"
+              "ctrl = \"\\u0001\"\n"
+              "del = \"\\u007F\"\n"
+              "arr = [\"a\", \"b'c\"]\n"
+              "it = {s = \"x\"}\n");
+    /* default output is unchanged by the option's existence */
+    EXPECT_EQ(emit_toml(doc),
+              "material = 'clay'\n"
+              "quoted = 'say \"hi\"'\n"
+              "apostrophe = \"it's\"\n"
+              "lines = \"a\\nb\\tc\"\n"
+              "esc = 'back\\slash'\n"
+              "ctrl = \"\\u0001\"\n"
+              "del = \"\\u007F\"\n"
+              "arr = ['a', \"b'c\"]\n"
+              "it = {s = 'x'}\n");
+    /* the basic output parses back to the same document */
+    teptris_document *doc2 = parse_ok(basic);
+    ASSERT_NE(doc2, nullptr);
+    DocGuard g2(doc2);
+    EXPECT_EQ(emit_toml(doc2), emit_toml(doc));
+}
+
+TEST(Emit, BasicStringStyleQuotesNonBareKeys)
+{
+    teptris_document *doc =
+        parse_ok("'a.b' = 1\n\"k\\ty\" = 2\n['tbl x']\nz = 'v'\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+    EXPECT_EQ(emit_toml_ex(doc, &opts),
+              "\"a.b\" = 1\n"
+              "\"k\\ty\" = 2\n"
+              "[\"tbl x\"]\n"
+              "z = \"v\"\n");
+    EXPECT_EQ(emit_toml(doc),
+              "'a.b' = 1\n"
+              "'k\ty' = 2\n"
+              "['tbl x']\n"
+              "z = 'v'\n");
+}
+
+TEST(Emit, NullOptionsAreTheDefault)
+{
+    teptris_document *doc = parse_ok("a = 'x'\nb = \"it's\"\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options lit = {TEPTRIS_STRING_STYLE_LITERAL, {0, 0, 0}};
+    EXPECT_EQ(emit_toml_ex(doc, NULL), emit_toml(doc));
+    EXPECT_EQ(emit_toml_ex(doc, &lit), emit_toml(doc));
+}
+
+TEST(Emit, RejectsUnknownStringStyle)
+{
+    teptris_document *doc = parse_ok("a = 1\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options bad = {(teptris_string_style)7, {0, 0, 0}};
+    char *buf = NULL;
+    size_t len = 0;
+    EXPECT_EQ(teptris_document_emit_ex(doc, &bad, &buf, &len),
+              TEPTRIS_ERR_ARG);
+    EXPECT_EQ(buf, nullptr);
+}

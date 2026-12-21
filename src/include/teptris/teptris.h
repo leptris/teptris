@@ -89,6 +89,23 @@ typedef struct teptris_options {
     uint32_t _reserved[3];
 } teptris_options;
 
+/* TOML string quoting style for emit (teptris_document_emit_ex,
+ * teptris_writer_new_ex). Both styles emit valid TOML that parses back
+ * to the same value; only the text differs. Bare keys stay bare. */
+typedef enum teptris_string_style {
+    /* Literal '...' where TOML permits, basic "..." with escapes
+     * otherwise (the canonical default). */
+    TEPTRIS_STRING_STYLE_LITERAL = 0,
+    /* Basic "..." with escapes for every string value and quoted key
+     * (Ruby toml-rb's output style). */
+    TEPTRIS_STRING_STYLE_BASIC = 1
+} teptris_string_style;
+
+typedef struct teptris_emit_options {
+    teptris_string_style string_style; /* LITERAL when opts is NULL */
+    uint32_t _reserved[3];
+} teptris_emit_options;
+
 /* Parse a TOML 1.0 document. On failure the status is returned AND *out
  * is set (non-NULL) so the error can be read; free it either way.
  * Table-key views point into `data`: the caller must keep the input
@@ -141,6 +158,13 @@ TEPTRIS_API const teptris_node * teptris_node_table_get(const teptris_node *node
 /* Emit canonical TOML (deterministic; parse(emit(d)) == d).
  * Memory: *buf is malloc'd; caller frees with free(). */
 TEPTRIS_API teptris_status teptris_document_emit(const teptris_document *doc,
+                                     char **buf, size_t *len);
+
+/* teptris_document_emit with explicit options; opts == NULL is the
+ * default (teptris_document_emit). An unknown option value is
+ * TEPTRIS_ERR_ARG. */
+TEPTRIS_API teptris_status teptris_document_emit_ex(const teptris_document *doc,
+                                     const teptris_emit_options *opts,
                                      char **buf, size_t *len);
 
 /* In-place scalar edit (format-preserving v2): rewrite exactly the
@@ -220,6 +244,10 @@ TEPTRIS_API const char * teptris_version_string(void);
 typedef struct teptris_writer teptris_writer;
 
 TEPTRIS_API teptris_writer *teptris_writer_new(void);
+/* teptris_writer_new with explicit options; opts == NULL is the
+ * default (teptris_writer_new). Returns NULL on allocation failure or
+ * an unknown option value. */
+TEPTRIS_API teptris_writer *teptris_writer_new_ex(const teptris_emit_options *opts);
 TEPTRIS_API void teptris_writer_free(teptris_writer *w);
 TEPTRIS_API teptris_status teptris_writer_feed(teptris_writer *w,
                                                const uint8_t *ops,

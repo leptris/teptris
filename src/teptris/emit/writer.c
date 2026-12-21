@@ -99,20 +99,35 @@ struct teptris_writer {
                          longer calloc/frees a frame each */
     int finished;
     teptris_status st;
+    teptris_string_style string_style;
 };
 
 static wframe *w_push(teptris_writer *w, int kind, size_t path_prev);
 
-teptris_writer *teptris_writer_new(void)
+teptris_writer *teptris_writer_new_ex(const teptris_emit_options *opts)
 {
+    teptris_string_style style = TEPTRIS_STRING_STYLE_LITERAL;
+    if (opts != NULL) {
+        if (opts->string_style != TEPTRIS_STRING_STYLE_LITERAL &&
+            opts->string_style != TEPTRIS_STRING_STYLE_BASIC) {
+            return NULL;
+        }
+        style = opts->string_style;
+    }
     teptris_writer *w = calloc(1, sizeof(*w));
     if (w != NULL) {
+        w->string_style = style;
         /* implicit root table: tracks root-level value/sub-table
          * ordering; never closed by CLOSE */
         w_push(w, F_TABLE, 0);
         w->st = TEPTRIS_OK;
     }
     return w;
+}
+
+teptris_writer *teptris_writer_new(void)
+{
+    return teptris_writer_new_ex(NULL);
 }
 
 void teptris_writer_free(teptris_writer *w)
@@ -193,7 +208,7 @@ static void w_path_append_key(teptris_writer *w)
     if (w->path.len > 0) {
         eb_c(&w->path, '.');
     }
-    emit_key(&w->path, (teptris_view){w->key, w->key_len});
+    emit_key(&w->path, (teptris_view){w->key, w->key_len}, w->string_style);
     if (w->path.st != TEPTRIS_OK) {
         w->st = w->path.st;
     }
@@ -229,7 +244,7 @@ static inline void w_keyed_prefix(teptris_writer *w)
             w->st = TEPTRIS_ERR_STATE; /* value after a nested table header */
             return;
         }
-        emit_key(&w->out, (teptris_view){w->key, w->key_len});
+        emit_key(&w->out, (teptris_view){w->key, w->key_len}, w->string_style);
         eb_put(&w->out, " = ", 3);
         w_clear_key(w);
         return;
@@ -249,7 +264,7 @@ static inline void w_keyed_prefix(teptris_writer *w)
         w->st = TEPTRIS_ERR_STATE; /* value after a nested table header */
         return;
     }
-    emit_key(&w->out, (teptris_view){w->key, w->key_len});
+    emit_key(&w->out, (teptris_view){w->key, w->key_len}, w->string_style);
     eb_put(&w->out, " = ", 3);
     w_clear_key(w);
 }
@@ -348,7 +363,8 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 break;
             }
             emit_string_value(&w->out,
-                              (teptris_view){(const char *)ops + i, vlen});
+                              (teptris_view){(const char *)ops + i, vlen},
+                              w->string_style);
             i += vlen;
             w_end_line(w);
             break;
@@ -538,7 +554,8 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 if (t != NULL && t->kind == F_ITAB) {
                     w_sep_val(w, t);
                 }
-                emit_key(&w->out, (teptris_view){w->key, w->key_len});
+                emit_key(&w->out, (teptris_view){w->key, w->key_len},
+                         w->string_style);
                 eb_put(&w->out, " = [", 4);
                 w_clear_key(w);
             } else { /* F_ARRAY: nested inline array */
@@ -568,7 +585,8 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 if (t != NULL && t->kind == F_ITAB) {
                     w_sep_val(w, t);
                 }
-                emit_key(&w->out, (teptris_view){w->key, w->key_len});
+                emit_key(&w->out, (teptris_view){w->key, w->key_len},
+                         w->string_style);
                 eb_put(&w->out, " = ", 3);
                 w_clear_key(w);
             }

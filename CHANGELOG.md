@@ -6,6 +6,20 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- Emit string-style option (`teptris_emit_options.string_style`):
+  `TEPTRIS_STRING_STYLE_BASIC` emits every string value and quoted key
+  as a basic double-quoted string with Ruby toml-rb's escaping (`\"`,
+  `\\`, `\b \t \n \f \r`, uppercase `\uXXXX` for the other control
+  bytes), so bindings can match toml-rb output without a
+  post-processor (teptris-rs#100); the default
+  `TEPTRIS_STRING_STYLE_LITERAL` keeps the canonical literal-first
+  text byte-identical. New entry points: `teptris_document_emit_ex`
+  and `teptris_writer_new_ex` (opts NULL = default; unknown option
+  values are `TEPTRIS_ERR_ARG` / NULL). Bare keys stay bare in both
+  styles; the quoted-key basic path now shares the escaping rules
+  (DEL escapes as `\u007F`, was raw).
+
 ## [0.3.38] - 2026-12-16
 
 ### Changed
