@@ -40,9 +40,10 @@ Each binding's public API is frozen at its declaring release:
   `Teptris::Schema`, `Teptris::Descriptor`, `engine_version`.
 - **teptris (crates.io)** — the dependency-free contract stands
   (owner ruling 2026-12-06: no serde; serde users use yeptris):
-  `loads`, `Value`/`Table`/`Datetime` accessors, `Document` +
-  `to_toml_string`, `edit_scalar`, `Schema`, the `Descriptor` plan
-  API, `engine_version`.
+  `loads`, `dump`/`dump_with` (`EmitOptions`, `StringStyle`),
+  `Value`/`Table`/`Datetime` accessors, `Document` +
+  `to_toml_string`/`to_toml_string_with`, `edit_scalar`, `Schema`,
+  the `Descriptor` plan API, `engine_version`.
 - **teptris (npm)** — the ES-module surface per `src/index.d.ts`:
   `init`/`initApi`, `loads`/`loadsDoc`, `dump`/`dumpDoc`,
   `dumpJson`, `edit`, `compileSchema`/`Schema`, `planBuild`/

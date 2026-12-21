@@ -31,16 +31,19 @@ is that documentation; the error-message half lives in
 
 ## Rust — aligned to the `toml` crate
 
-- Holds (since 0.1.6): `from_str`/`to_string` with serde derive
-  support — the ecosystem's dominant shape; the Datetime interchange
-  convention (`$__toml_private_datetime`) matches so the crates are
-  drop-in interchangeable.
+- Holds: `loads`/`dump` — the crate's idiomatic pair. No serde by
+  owner ruling 2026-12-06: the crate is dependency-free; projects that
+  want serde over TOML-family data use yeptris (the YAML sibling) or
+  the `toml` crate.
 - Deliberate divergences: `Value` is teptris's own model
   (insertion-ordered tables, real datetime fields) — not
   `toml::Value`; the engine requires ownership of the parse input
-  (`parse_buf(Vec<u8>)`), so `from_str` copies — visible in the API,
-  documented in the README; additive `loads`/`dump`/`dump_json_natural`
-  and the Descriptor crate.
+  (`parse_buf(Vec<u8>)`), so `loads` copies — visible in the API,
+  documented in the README; additive `dump_with(&Value, &EmitOptions)`
+  (`StringStyle::Basic` = Ruby `toml-rb`'s basic double-quoted
+  strings; `StringStyle::Literal` is `dump`'s canonical default),
+  `Document::to_toml_string_with`, `dump_json_natural`, and the
+  Descriptor crate.
 
 ## JavaScript — no native TOML convention exists
 
@@ -106,3 +109,22 @@ policies (null, integer identity, datetimes, non-finite floats) are
 contract, not convention — [SCHEMAS.md](SCHEMAS.md) is the authority.
 Bindings surface it as compiled-schema handles (C/RS/JS/Ruby/Py), with
 the error list decoded into each runtime's native shape.
+
+## Emit string style — toml-rb parity (2026-12-21)
+
+`teptris.h` carries `teptris_string_style` + `teptris_emit_options` on
+the emit entry points `teptris_document_emit_ex` and
+`teptris_writer_new_ex` (`opts == NULL` is the canonical default;
+unknown option values are `TEPTRIS_ERR_ARG` / NULL).
+`TEPTRIS_STRING_STYLE_BASIC` writes every string value and quoted key
+as a basic double-quoted string with Ruby `toml-rb`'s escaping (`\"`,
+`\\`, `\b \t \n \f \r`, uppercase `\uXXXX` for the other control
+bytes); bare keys stay bare; `TEPTRIS_STRING_STYLE_LITERAL` keeps the
+canonical literal-first text byte-identical.
+
+- **C**: `teptris_document_emit_ex(doc, &opts, &buf, &len)` /
+  `teptris_writer_new_ex(&opts)` — `TEPTRIS_STRING_STYLE_BASIC`.
+- **Rust**: `dump_with(&Value, &EmitOptions)` and
+  `Document::to_toml_string_with(&EmitOptions)` —
+  `EmitOptions { string_style: StringStyle::Basic }` (teptris-rs#100;
+  replaces lutaml-rs's `ruby_toml_quotes` post-processor).
