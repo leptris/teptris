@@ -80,6 +80,19 @@ inline std::string emit_toml(teptris_document *doc)
     return s;
 }
 
+inline std::string emit_toml_ex(teptris_document *doc,
+                                const teptris_emit_options *opts)
+{
+    char *buf = nullptr;
+    size_t len = 0;
+    if (teptris_document_emit_ex(doc, opts, &buf, &len) != TEPTRIS_OK) {
+        return "<emit-failed>";
+    }
+    std::string s(buf, len);
+    free(buf);
+    return s;
+}
+
 inline const teptris_node *get(const teptris_node *t, const char *key)
 {
     return teptris_node_table_get(t, key, std::strlen(key));

@@ -489,3 +489,82 @@ TEST(Writer, ChunkedFeedKeepsPendingKeyAcrossCalls)
     free(buf);
     teptris_writer_free(w);
 }
+
+TEST(Writer, BasicStringStyleMatchesRubyQuoting)
+{
+    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+    std::vector<uint8_t> s;
+    put_key(s, "material");
+    put_str(s, "clay");
+    put_key(s, "quoted");
+    put_str(s, "say \"hi\"");
+    put_key(s, "apostrophe");
+    put_str(s, "it's");
+    put_key(s, "lines");
+    put_str(s, "a\nb\tc");
+    put_key(s, "esc");
+    put_str(s, "back\\slash");
+    put_key(s, "bad.key");
+    put_int(s, 1);
+    put_key(s, "sub.key");
+    s.push_back(0x08); /* BEGIN-TABLE ["sub.key"] */
+    put_key(s, "x");
+    put_str(s, "y");
+    s.push_back(0x0C); /* CLOSE */
+    put_key(s, "arr.key");
+    s.push_back(0x0A); /* BEGIN-AOT */
+    s.push_back(0x08); /* element BEGIN-TABLE */
+    put_key(s, "v");
+    put_str(s, "q");
+    s.push_back(0x0C); /* CLOSE element */
+    s.push_back(0x0C); /* CLOSE AOT */
+    std::vector<uint8_t> ops = stream(s);
+    teptris_writer *w = teptris_writer_new_ex(&opts);
+    ASSERT_NE(w, nullptr);
+    EXPECT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    std::string text(buf, len);
+    EXPECT_EQ(text,
+              "material = \"clay\"\n"
+              "quoted = \"say \\\"hi\\\"\"\n"
+              "apostrophe = \"it's\"\n"
+              "lines = \"a\\nb\\tc\"\n"
+              "esc = \"back\\\\slash\"\n"
+              "\"bad.key\" = 1\n"
+              "[\"sub.key\"]\n"
+              "x = \"y\"\n"
+              "[[\"arr.key\"]]\n"
+              "v = \"q\"\n");
+    teptris_document *doc = parse_ok(text.c_str());
+    ASSERT_NE(doc, nullptr);
+    teptris_document_free(doc);
+    free(buf);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, DefaultStyleThroughNewEx)
+{
+    std::vector<uint8_t> s;
+    put_key(s, "a");
+    put_str(s, "x");
+    put_key(s, "bad.key");
+    put_int(s, 1);
+    std::vector<uint8_t> ops = stream(s);
+    teptris_writer *w = teptris_writer_new_ex(NULL);
+    ASSERT_NE(w, nullptr);
+    EXPECT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), "a = 'x'\n'bad.key' = 1\n");
+    free(buf);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, UnknownStringStyleRejected)
+{
+    teptris_emit_options bad = {(teptris_string_style)99, {0, 0, 0}};
+    EXPECT_EQ(teptris_writer_new_ex(&bad), nullptr);
+}

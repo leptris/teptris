@@ -274,6 +274,53 @@ static inline void emit_dt(ebuf *b, const teptris_datetime *dt, teptris_kind k)
     eb_put(b, tmp, n);
 }
 
+/* One byte of basic-string content: short escapes for the TOML named
+ * escapes and \uXXXX (uppercase hex) for the other control bytes —
+ * the spelling Ruby toml-rb emits. Returns bytes written (2 or 6). */
+static inline size_t put_basic_escape(char *dst, unsigned char c)
+{
+    switch (c) {
+    case '"':
+        dst[0] = '\\';
+        dst[1] = '"';
+        return 2;
+    case '\\':
+        dst[0] = '\\';
+        dst[1] = '\\';
+        return 2;
+    case '\b':
+        dst[0] = '\\';
+        dst[1] = 'b';
+        return 2;
+    case '\t':
+        dst[0] = '\\';
+        dst[1] = 't';
+        return 2;
+    case '\n':
+        dst[0] = '\\';
+        dst[1] = 'n';
+        return 2;
+    case '\f':
+        dst[0] = '\\';
+        dst[1] = 'f';
+        return 2;
+    case '\r':
+        dst[0] = '\\';
+        dst[1] = 'r';
+        return 2;
+    default: {
+        static const char hex[] = "0123456789ABCDEF";
+        dst[0] = '\\';
+        dst[1] = 'u';
+        dst[2] = '0';
+        dst[3] = '0';
+        dst[4] = hex[(c >> 4) & 0xF];
+        dst[5] = hex[c & 0xF];
+        return 6;
+    }
+    }
+}
+
 static inline void emit_basic_bytes(ebuf *b, const char *s, size_t n)
 {
     eb_c(b, '"');
@@ -294,41 +341,20 @@ static inline void emit_basic_bytes(ebuf *b, const char *s, size_t n)
             break;
         }
         unsigned char c = (unsigned char)s[i++];
-        switch (c) {
-        case '"':
-            eb_str(b, "\\\"");
-            break;
-        case '\\':
-            eb_str(b, "\\\\");
-            break;
-        case '\b':
-            eb_str(b, "\\b");
-            break;
-        case '\t':
-            eb_str(b, "\\t");
-            break;
-        case '\n':
-            eb_str(b, "\\n");
-            break;
-        case '\f':
-            eb_str(b, "\\f");
-            break;
-        case '\r':
-            eb_str(b, "\\r");
-            break;
-        default:
-            if (c < 0x20 || c == 0x7F) {
-                char esc[8];
-                snprintf(esc, sizeof(esc), "\\u%04X", c);
-                eb_str(b, esc);
-            }
-        }
+        char esc[8];
+        size_t en = put_basic_escape(esc, c);
+        eb_put(b, esc, en);
     }
     eb_c(b, '"');
 }
 
-static inline void emit_string_value(ebuf *b, teptris_view s)
+static inline void emit_string_value(ebuf *b, teptris_view s,
+                                     teptris_string_style style)
 {
+    if (style == TEPTRIS_STRING_STYLE_BASIC) {
+        emit_basic_bytes(b, s.ptr, s.len);
+        return;
+    }
     if (s.len >= 16) {
         /* long strings: one vector stop-scan (the parser's shared
          * kernel), then the body is a straight memcpy */
@@ -375,7 +401,8 @@ static inline size_t key_buf_cap(teptris_view key)
     return key.len * 6 + 4;
 }
 
-static inline size_t key_to_buf(char *dst, teptris_view key)
+static inline size_t key_to_buf(char *dst, teptris_view key,
+                                teptris_string_style style)
 {
     bool bare = key.len > 0;
     for (size_t i = 0; i < key.len; i++) {
@@ -388,53 +415,39 @@ static inline size_t key_to_buf(char *dst, teptris_view key)
         memcpy(dst, key.ptr, key.len);
         return key.len;
     }
-    bool literal = true;
-    for (size_t i = 0; i < key.len; i++) {
-        unsigned char c = (unsigned char)key.ptr[i];
-        if (c == '\'' || (c < 0x20 && c != '\t') || c == 0x7F) {
-            literal = false;
-            break;
-        }
-    }
     size_t n = 0;
-    if (literal) {
-        dst[n++] = '\'';
-        memcpy(dst + n, key.ptr, key.len);
-        n += key.len;
-        dst[n++] = '\'';
-        return n;
+    if (style == TEPTRIS_STRING_STYLE_LITERAL) {
+        bool literal = true;
+        for (size_t i = 0; i < key.len; i++) {
+            unsigned char c = (unsigned char)key.ptr[i];
+            if (c == '\'' || (c < 0x20 && c != '\t') || c == 0x7F) {
+                literal = false;
+                break;
+            }
+        }
+        if (literal) {
+            dst[n++] = '\'';
+            memcpy(dst + n, key.ptr, key.len);
+            n += key.len;
+            dst[n++] = '\'';
+            return n;
+        }
     }
     dst[n++] = '"';
     for (size_t i = 0; i < key.len; i++) {
         unsigned char c = (unsigned char)key.ptr[i];
-        switch (c) {
-        case '"':
-            dst[n++] = '\\';
-            dst[n++] = '"';
-            break;
-        case '\\':
-            dst[n++] = '\\';
-            dst[n++] = '\\';
-            break;
-        default:
-            if (c < 0x20) {
-                static const char hex[] = "0123456789ABCDEF";
-                dst[n++] = '\\';
-                dst[n++] = 'u';
-                dst[n++] = '0';
-                dst[n++] = '0';
-                dst[n++] = hex[c >> 4];
-                dst[n++] = hex[c & 0xF];
-            } else {
-                dst[n++] = (char)c;
-            }
+        if (c == '"' || c == '\\' || c < 0x20 || c == 0x7F) {
+            n += put_basic_escape(dst + n, c);
+        } else {
+            dst[n++] = (char)c;
         }
     }
     dst[n++] = '"';
     return n;
 }
 
-static inline void emit_key(ebuf *b, teptris_view key)
+static inline void emit_key(ebuf *b, teptris_view key,
+                            teptris_string_style style)
 {
     /* bare-key fast path: scan and write in one pass (one copy, no
      * stack round-trip) — bare keys are the overwhelming majority. A
@@ -460,7 +473,7 @@ static inline void emit_key(ebuf *b, teptris_view key)
      * touch the allocator */
     char stack[256];
     if (key_buf_cap(key) <= sizeof(stack)) {
-        size_t n = key_to_buf(stack, key);
+        size_t n = key_to_buf(stack, key, style);
         eb_put(b, stack, n);
         return;
     }
@@ -469,7 +482,7 @@ static inline void emit_key(ebuf *b, teptris_view key)
         b->st = TEPTRIS_ERR_ALLOC;
         return;
     }
-    size_t n = key_to_buf(ks, key);
+    size_t n = key_to_buf(ks, key, style);
     eb_put(b, ks, n);
     free(ks);
 }
