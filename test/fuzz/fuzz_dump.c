@@ -150,7 +150,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 /* writer half: replay the SAME op sequence as an op-stream; whatever
  * the writer accepts must produce TOML that re-parses cleanly */
     {
-        teptris_writer *wr = teptris_writer_new();
+        teptris_emit_options eopts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+        teptris_writer *wr =
+            teptris_writer_new_ex((data[0] & 1) ? &eopts : NULL);
         if (wr != NULL) {
             uint8_t ws[8192];
             size_t wn = 0;
@@ -292,6 +294,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             if (d2 != NULL) teptris_document_free(d2);
             free(buf);
             buf = NULL;
+        }
+        if (data[0] & 2) {
+            teptris_emit_options eopts = {TEPTRIS_STRING_STYLE_BASIC,
+                                          {0, 0, 0}};
+            char *bbuf = NULL;
+            size_t blen = 0;
+            if (teptris_document_emit_ex(doc, &eopts, &bbuf, &blen) ==
+                    TEPTRIS_OK &&
+                bbuf != NULL) {
+                d2 = NULL;
+                (void)teptris_parse(bbuf, blen, NULL, &d2);
+                if (d2 != NULL) teptris_document_free(d2);
+                free(bbuf);
+            }
         }
         if (teptris_document_emit_json(doc, &buf, &len) == TEPTRIS_OK && buf) {
             free(buf);
