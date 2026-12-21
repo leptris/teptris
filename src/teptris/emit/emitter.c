@@ -1,19 +1,20 @@
 #include "teptris/emit/emitter.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "emit_shared.h"
 
-static void emit_inline_table(ebuf *b, const teptris_node *t);
+static void emit_inline_table(ebuf *b, const teptris_node *t, int basic);
 
-static void emit_value(ebuf *b, const teptris_node *n)
+static void emit_value(ebuf *b, const teptris_node *n, int basic)
 {
     switch (n->kind) {
     case TEPTRIS_STRING:
-        emit_string_value(b, n->as.str);
+        emit_string_value(b, n->as.str, basic);
         break;
     case TEPTRIS_INTEGER:
         emit_i64(b, n->as.i);
@@ -36,24 +37,24 @@ static void emit_value(ebuf *b, const teptris_node *n)
         size_t alen = n->as.array.len;
         eb_c(b, '[');
         if (alen > 0) {
-            emit_value(b, n->as.array.items[0]);
+            emit_value(b, n->as.array.items[0], basic);
             for (size_t i = 1; i < alen; i++) {
                 eb_sep2(b);
-                emit_value(b, n->as.array.items[i]);
+                emit_value(b, n->as.array.items[i], basic);
             }
         }
         eb_c(b, ']');
         break;
     }
     case TEPTRIS_TABLE:
-        emit_inline_table(b, n);
+        emit_inline_table(b, n, basic);
         break;
     default:
         break;
     }
 }
 
-static void emit_inline_table(ebuf *b, const teptris_node *t)
+static void emit_inline_table(ebuf *b, const teptris_node *t, int basic)
 {
     eb_c(b, '{');
     for (size_t i = 0; i < t->as.table.len; i++) {
@@ -62,7 +63,7 @@ static void emit_inline_table(ebuf *b, const teptris_node *t)
         }
         emit_key(b, t->as.table.entries[i].key);
         eb_str(b, " = ");
-        emit_value(b, t->as.table.entries[i].value);
+        emit_value(b, t->as.table.entries[i].value, basic);
     }
     eb_c(b, '}');
 }
@@ -81,10 +82,10 @@ static bool is_section(const teptris_node *v)
 }
 
 static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
-                                const teptris_node *t);
+                                const teptris_node *t, int basic);
 
 static void emit_section(ebuf *b, const char *prefix, size_t plen,
-                         teptris_view key, const teptris_node *n)
+                         teptris_view key, const teptris_node *n, int basic)
 {
     /* one stack buffer covers ordinary section paths (and the key is
      * rendered straight into it — one copy fewer than the old
@@ -114,13 +115,13 @@ static void emit_section(ebuf *b, const char *prefix, size_t plen,
             eb_str(b, "[[");
             eb_put(b, hdr, hl);
             eb_str(b, "]]\n");
-            emit_table_children(b, hdr, hl, n->as.array.items[i]);
+            emit_table_children(b, hdr, hl, n->as.array.items[i], basic);
         }
     } else {
         eb_c(b, '[');
         eb_put(b, hdr, hl);
         eb_str(b, "]\n");
-        emit_table_children(b, hdr, hl, n);
+        emit_table_children(b, hdr, hl, n, basic);
     }
     if (hdr != stack) {
         free(hdr);
@@ -128,7 +129,7 @@ static void emit_section(ebuf *b, const char *prefix, size_t plen,
 }
 
 static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
-                                const teptris_node *t)
+                                const teptris_node *t, int basic)
 {
     bool any_section = false;
     for (size_t i = 0; i < t->as.table.len; i++) {
@@ -139,7 +140,7 @@ static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
         }
         emit_key(b, t->as.table.entries[i].key);
         eb_str(b, " = ");
-        emit_value(b, v);
+        emit_value(b, v, basic);
         eb_c(b, '\n');
     }
     if (!any_section) {
@@ -148,13 +149,13 @@ static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
     for (size_t i = 0; i < t->as.table.len; i++) {
         const teptris_node *v = t->as.table.entries[i].value;
         if (is_section(v)) {
-            emit_section(b, prefix, plen, t->as.table.entries[i].key, v);
+            emit_section(b, prefix, plen, t->as.table.entries[i].key, v, basic);
         }
     }
 }
 
-teptris_status teptris_emit_document(const teptris_document *doc, char **buf,
-                                     size_t *len)
+static teptris_status emit_document_opts(const teptris_document *doc, int basic,
+                                        char **buf, size_t *len)
 {
     if (doc == NULL || doc->root == NULL) {
         return TEPTRIS_ERR_ARG;
@@ -163,7 +164,7 @@ teptris_status teptris_emit_document(const teptris_document *doc, char **buf,
     /* canonical TOML is ~the input's length: pre-size from the parse
      * input so the doubling realloc chain never runs */
     eb_reserve(&b, doc->src_len != 0 ? doc->src_len + 64 : 256);
-    emit_table_children(&b, NULL, 0, doc->root);
+    emit_table_children(&b, NULL, 0, doc->root, basic);
     if (b.st != TEPTRIS_OK) {
         return b.st;
     }
@@ -171,6 +172,24 @@ teptris_status teptris_emit_document(const teptris_document *doc, char **buf,
     *buf = b.p;
     *len = b.len - 1;
     return TEPTRIS_OK;
+}
+
+teptris_status teptris_emit_document(const teptris_document *doc, char **buf,
+                                     size_t *len)
+{
+    return emit_document_opts(doc, 0, buf, len);
+}
+
+teptris_status teptris_emit_document_ex(const teptris_document *doc,
+                                        const teptris_emit_options *opts,
+                                        char **buf, size_t *len)
+{
+    int basic = 0;
+    if (opts != NULL &&
+        opts->size >= (uint32_t)(offsetof(teptris_emit_options, basic_strings) + sizeof(int))) {
+        basic = opts->basic_strings != 0;
+    }
+    return emit_document_opts(doc, basic, buf, len);
 }
 
 /* ----------------------------------------------------------- typed JSON -- */

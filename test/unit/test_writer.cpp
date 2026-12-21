@@ -489,3 +489,39 @@ TEST(Writer, ChunkedFeedKeepsPendingKeyAcrossCalls)
     free(buf);
     teptris_writer_free(w);
 }
+
+TEST(Writer, BasicStringsOption)
+{
+    /* teptris_writer_new_ex: teptris_emit_options.basic_strings makes the
+     * streaming writer spell ordinary strings basic (toml-rb shape) */
+    std::vector<uint8_t> ops;
+    put_key(ops, "k");
+    put_str(ops, "clay");
+    put_key(ops, "q");
+    put_str(ops, "say \"hi\"");
+    ops.push_back(0x00);
+
+    teptris_writer *w0 = teptris_writer_new_ex(NULL);
+    ASSERT_NE(w0, nullptr);
+    EXPECT_EQ(teptris_writer_feed(w0, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    EXPECT_EQ(teptris_writer_finish(w0, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), "k = 'clay'\nq = 'say \"hi\"'\n");
+    free(buf);
+    teptris_writer_free(w0);
+
+    teptris_emit_options opts;
+    memset(&opts, 0, sizeof opts);
+    opts.size = sizeof opts;
+    opts.basic_strings = 1;
+    teptris_writer *w = teptris_writer_new_ex(&opts);
+    ASSERT_NE(w, nullptr);
+    EXPECT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    buf = NULL;
+    len = 0;
+    EXPECT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), "k = \"clay\"\nq = \"say \\\"hi\\\"\"\n");
+    free(buf);
+    teptris_writer_free(w);
+}

@@ -327,8 +327,15 @@ static inline void emit_basic_bytes(ebuf *b, const char *s, size_t n)
     eb_c(b, '"');
 }
 
-static inline void emit_string_value(ebuf *b, teptris_view s)
+static inline void emit_string_value(ebuf *b, teptris_view s, int basic)
 {
+    if (basic) {
+        /* the teptris_emit_options.basic_strings option: always the
+         * basic ("double-quoted") form - toml-rb's shape - with the
+         * \" and control escapes emit_basic_bytes writes */
+        emit_basic_bytes(b, s.ptr, s.len);
+        return;
+    }
     if (s.len >= 16) {
         /* long strings: one vector stop-scan (the parser's shared
          * kernel), then the body is a straight memcpy */

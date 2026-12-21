@@ -6,6 +6,16 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- `teptris_emit_options.basic_strings` (#100): the size-versioned emit
+  options struct (`teptris_emit_options`, read behind its own `offsetof`
+  gate) with `teptris_document_emit_ex` and `teptris_writer_new_ex`
+  emits ordinary string values as basic ("double-quoted") strings — the
+  toml-rb shape, `k = "value"` with the `\"` and control escapes —
+  instead of the default literal ('single-quoted') form. Default and
+  older callers keep today's bytes; the emitted text re-parses to the
+  same values.
+
 ## [0.3.38] - 2026-12-16
 
 ### Changed

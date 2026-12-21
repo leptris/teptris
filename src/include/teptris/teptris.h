@@ -143,6 +143,25 @@ TEPTRIS_API const teptris_node * teptris_node_table_get(const teptris_node *node
 TEPTRIS_API teptris_status teptris_document_emit(const teptris_document *doc,
                                      char **buf, size_t *len);
 
+/* TOML emission options (size-versioned: initialize with
+ * {sizeof(teptris_emit_options)} so future fields stay optional). */
+typedef struct teptris_emit_options {
+    uint32_t size;     /* sizeof(teptris_emit_options) */
+    int basic_strings; /* nonzero: emit ordinary string values as basic
+                        * ("double-quoted") strings - the toml-rb shape,
+                        * `k = "value"` with \" escaping. Default 0: the
+                        * literal ('single-quoted') form wherever the
+                        * value allows (the established default). Only
+                        * read when the caller's struct is large enough. */
+} teptris_emit_options;
+
+/* teptris_document_emit with explicit options; opts == NULL selects the
+ * defaults (identical to teptris_document_emit). Memory: *buf is
+ * malloc'd; caller frees with free(). */
+TEPTRIS_API teptris_status teptris_document_emit_ex(const teptris_document *doc,
+                                     const teptris_emit_options *opts,
+                                     char **buf, size_t *len);
+
 /* In-place scalar edit (format-preserving v2): rewrite exactly the
  * value bytes of one key = value line; every other byte of the source
  * is preserved (comments, blank lines, formatting, CRLF endings).
@@ -220,6 +239,9 @@ TEPTRIS_API const char * teptris_version_string(void);
 typedef struct teptris_writer teptris_writer;
 
 TEPTRIS_API teptris_writer *teptris_writer_new(void);
+/* A writer with explicit emission options (teptris_emit_options);
+ * opts == NULL selects the defaults (identical to teptris_writer_new). */
+TEPTRIS_API teptris_writer *teptris_writer_new_ex(const teptris_emit_options *opts);
 TEPTRIS_API void teptris_writer_free(teptris_writer *w);
 TEPTRIS_API teptris_status teptris_writer_feed(teptris_writer *w,
                                                const uint8_t *ops,

@@ -38,6 +38,7 @@
  * nested table/AOT - TOML forbids keys after a sub-table header, and
  * the writer enforces that with ERR_STATE instead of emitting invalid
  * TOML. */
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -98,6 +99,8 @@ struct teptris_writer {
     wframe *free_top; /* recycled frames: a section push/close pair no
                          longer calloc/frees a frame each */
     int finished;
+    int basic_strings; /* teptris_emit_options.basic_strings: emit string
+                          values as basic ("double-quoted") strings */
     teptris_status st;
 };
 
@@ -111,6 +114,16 @@ teptris_writer *teptris_writer_new(void)
          * ordering; never closed by CLOSE */
         w_push(w, F_TABLE, 0);
         w->st = TEPTRIS_OK;
+    }
+    return w;
+}
+
+teptris_writer *teptris_writer_new_ex(const teptris_emit_options *opts)
+{
+    teptris_writer *w = teptris_writer_new();
+    if (w != NULL && opts != NULL &&
+        opts->size >= (uint32_t)(offsetof(teptris_emit_options, basic_strings) + sizeof(int))) {
+        w->basic_strings = opts->basic_strings != 0;
     }
     return w;
 }
@@ -348,7 +361,8 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                 break;
             }
             emit_string_value(&w->out,
-                              (teptris_view){(const char *)ops + i, vlen});
+                              (teptris_view){(const char *)ops + i, vlen},
+                              w->basic_strings);
             i += vlen;
             w_end_line(w);
             break;

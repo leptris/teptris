@@ -214,6 +214,13 @@ teptris_status teptris_document_emit(const teptris_document *doc, char **buf,
     return teptris_emit_document(doc, buf, len);
 }
 
+teptris_status teptris_document_emit_ex(const teptris_document *doc,
+                                        const teptris_emit_options *opts,
+                                        char **buf, size_t *len)
+{
+    return teptris_emit_document_ex(doc, opts, buf, len);
+}
+
 teptris_status teptris_document_emit_json(const teptris_document *doc,
                                           char **buf, size_t *len)
 {

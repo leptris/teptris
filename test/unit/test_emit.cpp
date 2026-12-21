@@ -289,3 +289,66 @@ TEST(Emit, CanonicalReferenceArtifact)
     free(out);
     EXPECT_EQ(reemitted, golden);
 }
+
+/* teptris_emit_options.basic_strings (#100): ordinary string values emit
+ * as basic ("double-quoted") strings - the toml-rb shape - while the
+ * default keeps the literal ('single-quoted') form. */
+TEST(Emit, BasicStringsOption)
+{
+    teptris_document *doc = parse_ok("a = 'clay'\nq = 'say \"hi\"'\n[t]\ns = 'x'\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    /* default: literal where possible (unchanged) */
+    EXPECT_EQ(emit_toml(doc), "a = 'clay'\nq = 'say \"hi\"'\n[t]\ns = 'x'\n");
+
+    teptris_emit_options opts;
+    memset(&opts, 0, sizeof opts);
+    opts.size = sizeof opts;
+    opts.basic_strings = 1;
+    char *buf = nullptr;
+    size_t len = 0;
+    ASSERT_EQ(teptris_document_emit_ex(doc, &opts, &buf, &len), TEPTRIS_OK);
+    std::string out(buf, len);
+    free(buf);
+    EXPECT_EQ(out, "a = \"clay\"\nq = \"say \\\"hi\\\"\"\n[t]\ns = \"x\"\n");
+
+    /* the basic form re-parses to the same values and defaults back */
+    teptris_document *back = parse_ok(out);
+    ASSERT_NE(back, nullptr);
+    DocGuard g2(back);
+    EXPECT_EQ(emit_toml(back), emit_toml(doc));
+
+    /* opts == NULL is the default path */
+    buf = nullptr;
+    len = 0;
+    ASSERT_EQ(teptris_document_emit_ex(doc, nullptr, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), emit_toml(doc));
+    free(buf);
+
+    /* size-versioned: a struct ending before the field ignores it */
+    teptris_emit_options old_shape;
+    memset(&old_shape, 0, sizeof old_shape);
+    old_shape.size = 4; /* covers only `size` */
+    old_shape.basic_strings = 1;
+    buf = nullptr;
+    len = 0;
+    ASSERT_EQ(teptris_document_emit_ex(doc, &old_shape, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), emit_toml(doc));
+    free(buf);
+}
+
+TEST(Emit, BasicStringsEscapesControls)
+{
+    teptris_document *doc = parse_ok("k = \"tab\\tnew\\nline\"\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options opts;
+    memset(&opts, 0, sizeof opts);
+    opts.size = sizeof opts;
+    opts.basic_strings = 1;
+    char *buf = nullptr;
+    size_t len = 0;
+    ASSERT_EQ(teptris_document_emit_ex(doc, &opts, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), "k = \"tab\\tnew\\nline\"\n");
+    free(buf);
+}
