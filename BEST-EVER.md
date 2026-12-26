@@ -22,6 +22,16 @@ wins its parse, dump and roundtrip cells against the best competitor
 in its ecosystem (the source runs and competitor versions are recorded
 in the table and in benchmarks/LEDGER.md).
 
+**Ruby 4.1 (GA 2026-12-25) rides the family (teptris-ruby 0.3.39.5,
+2026-12-26):** the fat gems carry per-minor extensions through 4.1 —
+the 4.1 gnu/darwin extensions are compiled by 4.1.0 final (a
+3.3-compiled 4.1 ext is wrong by layout: `rb_data_type_t` grew a
+member in 4.1); the Windows ucrt gems stay at 4.0 until a
+RubyInstaller 4.1 exists. The ledger's Ractor-pool dead end was
+rechecked on 4.1.0: the pool completes now (the 3.4 hang is gone) but
+stays 1.49× slower than sequential — sequential per-doc loading
+remains the batch verdict ([LEDGER](benchmarks/LEDGER.md)).
+
 **Schema completeness (2026-11-12):** the unified-suite adoption
 closed at **1789/1789 — zero divergences** on the entire official
 JSON Schema test suite (draft-agnostic model, assertion-stance
@@ -58,7 +68,7 @@ not best.**
 
 ## The ledger — current honest standing
 
-Last refreshed: 2026-12-21 (engine v0.3.39 family; the measured cells
+Last refreshed: 2026-12-26 (engine v0.3.39 family; the measured cells
 keep their original date + host — new capability cells carry theirs).
 
 | dimension | C engine | Ruby | Python | Rust | JS/TS |
@@ -69,8 +79,8 @@ keep their original date + host — new capability cells carry theirs).
 | speed: emit | **best** — 3.0–5.9× tomlplusplus v3.5.1, 11–89× toml11 v4.4.0, every shape (281–906 MB/s, run 7: 2026-12-15, M1 Max, min-of-10) + the streaming writer API (v0.3.5); the 0.3.38 writer round adds a +0.5–62.5% emit A/B (run 8: 2026-12-16, CI ubuntu-latest; scalar_string +62.5%, array_heavy +9.2%, cargo_like +7.7%, deep_tables +6.3%) | **best** — 9/9 vs Tomlib.dump 6.5–14.8× (tomlrb has no serializer; 2026-12-16 CI, best-of-40); native-doc roundtrip 9/9, 10.9–3,638× tomlib (best-of-5) | **best** — 9/9 vs rtoml at 1.37–3.86× (2026-12-16 CI run, best-of-40; engine 0.3.38 + the one-reserve dumps encoder), 11–32× tomli-w, 17–105× tomlkit; native-doc dumps_doc roundtrip 9/9 at 3.0–14.0× | **best** — 9/9 wins vs toml 1.2.3, 1.7–20.7× (2026-12-16 CI run, ubuntu-26.04, best-of-20, after the fused-writer dump + engine 0.3.38 writer round; previously 5 wins + 1 parity + 3 losses); roundtrip 9/9, 3.0–13.8×; serde to_string cell retired (owner ruling 2026-12-13) | **best** — 9/9 dumps vs smol-toml (1.03–2.4×; scalar_string 1.03×, scalar_float 1.06×, array_heavy 1.12× the closest); @iarna 3.2–5.0× on 8 shapes (rejects array-heavy dumps); @ltd/j-toml 1.2–51.9× on 9 (2026-12-16 CI run, best-of-20; native-doc roundtrip 9/9, 4.3–17.4× smol parse+stringify, best-of-40) |
 | memory safety | **5 fuzz harnesses** (parse, parse_batch, plan, dump, edit), ASan/UBSan/TSan lanes, depth caps, stderr-silence test; the nightly found + killed a real one-byte overread in v0.3.14 (datetime HH:MM at EOF, heap-exact regression) | inherits engine | inherits engine | inherits engine | inherits engine (wasm build warning-gated) |
 | ergonomics | stable C ABI, opaque handles, **format-preserving edit (v3)**: `teptris_edit_scalar` rewrites one value's bytes; comments/formatting/CRLF survive; multiline + inline targets splice parse-verified. **Schema validation (2026-11-05, SOTA-complete)**: JSON Schema 2020-12 practical subset compiled once/validated many, four documented TOML/JSON policies, ReDoS-immune patterns, **official-suite conformance 1013/1013 (draft 2020-12 gate, pin 245a45a) + 1173/1173 through tombi's own Definition A harness — zero misses, zero schema rejections**, dialect-gated format/content (spec-exact annotation under a declared draft, assertion in the practical no-dialect default), measured faster than tombi on every CLI API (parse 17.7x, format 30.8x, schema validate 38.2x, schema compile 3.4x — [LEDGER](benchmarks/LEDGER.md)), Unicode property escapes in patterns, a schema-side bench tier, full unevaluated*/$dynamic* annotation semantics, 23 enforced formats incl. tombi's TOML-native pair, strict superset of taplo and tombi's enforced surface ([SCHEMAS.md](SCHEMAS.md)). **Emit string style (2026-12-21)**: `teptris_emit_options.string_style` — `TEPTRIS_STRING_STYLE_BASIC` emits basic double-quoted values and quoted keys with Ruby toml-rb escaping, `LITERAL` default byte-identical (teptris-rs#100) | tomlib-shaped + Descriptor + `TOML.edit` + `ParseError#span` (E5) | tomllib-shaped + Descriptor + `teptris.edit` | value model + Descriptor crate + `edit_scalar` + borrowed AoT reads at full-schema parity + `dump_with`/`EmitOptions` (`StringStyle::Basic` = toml-rb quoting, 2026-12-21) | ES module + .d.ts + Descriptor + `edit()` + `TeptrisError.span` (E5); dumps byte-canonical with py |
-| packaging | pkg-config/cmake, 18 CI jobs across three workflows (ci 9 / bench 6 / fuzz 3) | fat gems, every platform, OIDC | 50 wheels + sdist (semalume platform matrix: macOS universal2, manylinux2014 incl. i686, win32/amd64/arm64), PGO | crates.io TP | npm TP, wasm, provenance |
-| truthfulness | v0.3.39 anchor | 0.3.39.0 = engine 0.3.39 | 0.3.39.1 = engine 0.3.39 | 0.4.6 = engine 0.3.39 (pin in the same commit) | 0.3.47 (compressed {major.minor}.{iteration} law — the iteration moves without the engine when a release is binding-only) |
+| packaging | pkg-config/cmake, 18 CI jobs across three workflows (ci 9 / bench 6 / fuzz 3) | fat gems (Ruby 3.3–4.1 per-minor exts; the 4.1 gnu/darwin exts compiled by 4.1.0 final), every platform, OIDC | 50 wheels + sdist (semalume platform matrix: macOS universal2, manylinux2014 incl. i686, win32/amd64/arm64), PGO | crates.io TP | npm TP, wasm, provenance |
+| truthfulness | v0.3.39 anchor | 0.3.39.5 = engine 0.3.39 (Ruby 4.1 GA re-cut) | 0.3.39.1 = engine 0.3.39 | 0.4.6 = engine 0.3.39 (pin in the same commit) | 0.3.47 (compressed {major.minor}.{iteration} law — the iteration moves without the engine when a release is binding-only) |
 
 ### The format-preserving edit dimension (2026-11-01)
 
