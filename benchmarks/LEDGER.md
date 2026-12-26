@@ -665,6 +665,33 @@ Verdict: sequential per-doc loading is the fastest measured batch
 strategy; revisit when CRuby's Ractor transfers stabilize. The
 dispatchable ractor-bench lane stays for exactly that recheck.
 
+## Binding recheck: Ractor-parallel batch loading on Ruby 4.1 (teptris-ruby,
+## 2026-12-26, ubuntu-latest 4-core, ruby 4.1.0 final)
+
+The recheck promised above, on the GA interpreters (ractor-bench lane
+run 51919985994; 360 corpus docs, 2 workers = max(Ractor.count - 1, 2),
+best-of-3 per label, benchmark/ractor_tier.rb):
+
+  ruby      sequential   load_batch   threads4   ractors
+  3.4.13     5288 ms      8452 ms      6444 ms   15139 ms
+  4.0.10     4550 ms      6058 ms      4227 ms    7007 ms
+  4.1.0      4470 ms      5408 ms      4265 ms    6660 ms
+
+Ractor transfers stabilized on 4.0+/4.1: the 3.4 hang (bounded at
+120 s) is gone and the pool completes on every cell (3.4 included:
+15.1 s, no hang). But the pool is still 1.49x SLOWER than sequential
+on 4.1.0 (7007 vs 4550 ms = 1.54x on 4.0): copy transfer of
+materialized document graphs costs more than the parse it
+parallelizes (2 workers on 4 cores; parse is ~50% of load).
+Ractor-local GC (4.1) moved the pool only ~5% (7007 -> 6660 ms).
+threads4 stays within lane noise (-7% on 4.0, -4.6% on 4.1 vs
+sequential; the same sign-flipping lane noise recorded 2026-10-01).
+
+Verdict: sequential per-doc loading remains the fastest measured batch
+strategy on 4.1.0; the Ractor pool is not recommended (revisit only
+if Ractor transfers ever become zero-copy for these graphs). This
+closes the 3.4 dead-end recheck.
+
 ## Binding verdict: threaded parallel batch loading (teptris-ruby,
 ## 2026-10-01, ubuntu-latest 4-core, ruby 3.4.11)
 
