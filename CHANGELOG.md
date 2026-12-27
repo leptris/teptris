@@ -33,6 +33,33 @@ as they land on main.
   first diagnostic is exactly `teptris_parse`'s error. The default
   parse path is untouched. New fuzz harness `fuzz_parse_diagnostics`
   asserts the agreement invariant in the nightly lane.
+- The concrete syntax tree path (issue #252): parse -> edit -> emit
+  with every untouched byte kept. `teptris_options.flags =
+  TEPTRIS_OPT_CST` attaches the CST at parse (one scan of the input;
+  without the flag the parse path is byte-identical to before and
+  `teptris_document_emit_preserving` builds the CST from the document's
+  source on first use): every source statement is linked to the node it
+  produced, with its byte span. The node mutators
+  `teptris_node_set_value`, `teptris_node_table_set_value` (insert or
+  replace), `teptris_node_table_remove` and `teptris_node_array_append`
+  take the value's TEXT, validated by parsing it straight into the
+  document's arena (the `teptris_edit_scalar` contract; a rejected
+  text leaves the document untouched) and mark what changed.
+  `teptris_document_emit_preserving` writes the ORIGINAL bytes back for
+  everything else — comments, blank lines, indentation, spacing around
+  `=`, trailing comments and CRLF endings survive; a replaced value
+  takes only its own byte span, a removed key drops exactly its line,
+  an inserted key lands after its owning table's last statement (a
+  dotted key repeats its prefix; a source without a final newline gets
+  one; fresh lines repeat the document's line ending). A mutated inline
+  table or array re-emits wholesale. Sections are structure
+  (replace/remove/append on a `[table]` or `[[array-of-tables]]` is
+  `TEPTRIS_ERR_ARG`); a key inserted into a table that owns neither a
+  header nor a statement (the implicit parent of `[a.b]`) makes the
+  preserving emit `TEPTRIS_ERR_STATE` instead of dropping the key. The
+  statement scanner behind the source map moved to `edit/stmts.c` and
+  is shared with the CST. Tests: `test/unit/test_cst.cpp` (13 cases).
+  Bindings: follow-up.
 
 ## [0.3.39] - 2026-12-21
 

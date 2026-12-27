@@ -94,6 +94,57 @@ Per surface (the native naming, the shared contract):
 Cross-runtime parity battery: 8 cases × 4 runtimes from the registry
 artifacts, byte-exact — see BEST-EVER's edit-dimension section.
 
+## Format-preserving mutation — the concrete syntax tree (2026-12-27)
+
+`teptris_edit_scalar` (above) rewrites ONE value by textual path. The
+CST path (issue #252) generalizes it to parse → edit → emit: the
+document keeps the link between every source statement and the node it
+produced, the node mutators mark what changed, and
+`teptris_document_emit_preserving(doc, &buf, &len)` writes the
+original bytes back for everything else (comments, blank lines,
+indentation, spacing, trailing comments, CRLF endings).
+
+- **C**: `teptris_options.flags = TEPTRIS_OPT_CST` attaches the CST at
+  parse (one scan; without the flag the parse path is unchanged and
+  the first `teptris_document_emit_preserving` call builds it from the
+  document's source). Mutators: `teptris_node_set_value(doc, node,
+  text, len)`, `teptris_node_table_set_value(doc, table, key, key_len,
+  text, len)` (insert or replace), `teptris_node_table_remove(doc,
+  table, key, key_len)`, `teptris_node_array_append(doc, array, text,
+  len)`. Bindings: follow-up (the ruby/ts/rs `edit` doors get a
+  document-level `set`/`dump_preserving` pair on top of these).
+
+Decisions:
+
+- **Value TEXT, not typed setters** — one mutator per shape instead of
+  five per scalar kind; the text is validated by parsing it into the
+  document's arena, so a rejected text is `TEPTRIS_ERR_ARG` and the
+  document is untouched. The canonical spelling of the parsed value is
+  what the splice writes (literal strings, `{a = 1}` inline tables).
+- **The read API's handles are the write API's handles** — mutators
+  take the same `const teptris_node *` and write through the owning
+  document; a replaced node keeps its address (every handle and every
+  CST statement stay valid).
+- **Sections are structure** — a `[table]` table or a
+  `[[array-of-tables]]` array cannot be replaced, removed or appended
+  as a value (`TEPTRIS_ERR_ARG`); removing a whole section is a
+  follow-up.
+- **Splice granularity** — a replaced value takes only its byte span;
+  a removed key drops exactly its line (trailing comment included,
+  comments and blank lines around it kept); an inserted key lands after
+  its owning table's last statement, or right after the header of a
+  table without one (a dotted key repeats its written prefix; the root
+  inserts before the first header). A changed inline table or array
+  re-emits wholesale: comments INSIDE it do not survive — documented,
+  and the one place the CST is lossy.
+- **Nothing is silently dropped** — an inserted key whose table owns
+  neither a header nor a statement (the implicit parent of `[a.b]`)
+  fails the emit with `TEPTRIS_ERR_STATE`; a builder document (no
+  source bytes) too.
+- **Idempotent** — the marks are not consumed; the canonical
+  `teptris_document_emit` sees the same DOM and ignores them, so
+  `emit(parse(emit_preserving(x))) == emit(x)`.
+
 ## Schema validation — compile once, validate many (2026-11-02)
 
 `teptris/schema.h`: `teptris_schema_compile(json, len, &sch, &diag,

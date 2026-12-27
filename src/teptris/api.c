@@ -3,9 +3,30 @@
 #include <string.h>
 
 #include "teptris/dom/dom.h"
+#include "teptris/edit/cst.h"
 #include "teptris/emit/emitter.h"
 #include "teptris/parse/parse.h"
 #include "teptris/teptris.h"
+
+/* TEPTRIS_OPT_CST: attach the concrete syntax tree after a successful
+ * parse. The parser itself never looks at the flag — the default
+ * parse path is untouched, and the flag costs one scan of the input. */
+static teptris_status attach_cst(teptris_document *doc, teptris_status st)
+{
+    if (st != TEPTRIS_OK || !(doc->flags & TEPTRIS_OPT_CST)) {
+        return st;
+    }
+    teptris_status cst_st = teptris_cst_build(doc);
+    if (cst_st != TEPTRIS_OK) {
+        doc->err.status = cst_st;
+        if (cst_st == TEPTRIS_ERR_ALLOC) {
+            snprintf(doc->err_msg, sizeof(doc->err_msg), "out of memory");
+        }
+        doc->err.message = doc->err_msg;
+        return cst_st;
+    }
+    return st;
+}
 
 teptris_status teptris_parse(const char *data, size_t len,
                              const teptris_options *opts,
@@ -33,6 +54,7 @@ teptris_status teptris_parse(const char *data, size_t len,
         }
         doc->err.message = doc->err_msg;
     }
+    st = attach_cst(doc, st);
     *out = doc;
     return st;
 }
@@ -88,6 +110,7 @@ teptris_status teptris_parse_batch(const char *const *data, const size_t *lens,
             }
             doc->err.message = doc->err_msg;
         }
+        st = attach_cst(doc, st);
         out_docs[i] = doc;
         out_statuses[i] = st;
     }
