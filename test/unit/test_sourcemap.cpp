@@ -204,6 +204,8 @@ TEST(Sourcemap, BuilderDocumentHasNoSourcemap)
     ASSERT_EQ(teptris_builder_put_integer(b, "n", 1, 7), TEPTRIS_OK);
     teptris_document *doc = nullptr;
     ASSERT_EQ(teptris_builder_finish(b, &doc), TEPTRIS_OK);
+    teptris_builder_free(b); /* finish transferred the document; the
+                              * builder handle itself is still ours */
     EXPECT_EQ(teptris_document_sourcemap(doc), nullptr);
     EXPECT_EQ(teptris_document_sourcemap(nullptr), nullptr);
     teptris_document_free(doc);
