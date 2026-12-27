@@ -15,14 +15,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "teptris/edit/scan.h"
 #include "teptris/teptris.h"
 
-static int edit_is_ws(char c)
+int edit_is_ws(char c)
 {
     return c == ' ' || c == '\t';
 }
 
-static const char *edit_skip_ws(const char *p, const char *end)
+const char *edit_skip_ws(const char *p, const char *end)
 {
     while (p < end && edit_is_ws(*p)) {
         p++;
@@ -85,8 +86,8 @@ static const char *edit_match_component(const char *p, const char *end,
 
 /* match a full dotted path at p; returns the pointer past the path,
  * else NULL. Dots inside quotes do not split. */
-static const char *edit_match_path(const char *p, const char *end,
-                                   const char *path, size_t path_len)
+const char *edit_match_path(const char *p, const char *end,
+                            const char *path, size_t path_len)
 {
     const char *pc = path;
     const char *pend = path + path_len;
@@ -209,9 +210,8 @@ static const char *edit_skip_string(const char *p, const char *end)
  * single-line scalar fast path (v1 contract: no parse required), or 1
  * for string/inline spans whose splice must be parse-verified, or -1
  * for a malformed span. */
-static int edit_value_span(const char *p, const char *end,
-                           const char **vstart, const char **vend,
-                           int *verified)
+int edit_value_span(const char *p, const char *end,
+                    const char **vstart, const char **vend, int *verified)
 {
     p = edit_skip_ws(p, end);
     if (p >= end) {
@@ -275,9 +275,9 @@ static int edit_value_span(const char *p, const char *end,
  * component is the key written on the line. A dotted key LINE
  * ("a.b = 1") additionally matches when its full written path equals
  * the target - handled by trying the full-path match first. */
-static void edit_split_target(const char *keypath, size_t klen,
-                              const char **prefix, size_t *prefix_len,
-                              const char **last, size_t *last_len)
+void edit_split_target(const char *keypath, size_t klen,
+                       const char **prefix, size_t *prefix_len,
+                       const char **last, size_t *last_len)
 {
     const char *kp_end = keypath + klen;
     const char *dot = NULL;
@@ -305,8 +305,8 @@ static void edit_split_target(const char *keypath, size_t klen,
 /* raw textual comparison of the open section against the target's
  * table prefix (v1: quoting/spacing variants of the same path do not
  * match; the canonical form does) */
-static int edit_section_matches(const char *prefix, size_t prefix_len,
-                                const char *sec, size_t sec_len)
+int edit_section_matches(const char *prefix, size_t prefix_len,
+                         const char *sec, size_t sec_len)
 {
     const char *ps = prefix;
     while (prefix_len > 0 && edit_is_ws(ps[0])) {
@@ -330,9 +330,9 @@ static int edit_section_matches(const char *prefix, size_t prefix_len,
  * "items.a.b" -> the line may write "a.b" or "b"; this yields "a.b".
  * Canonical-textual only (quoting variants do not match), consistent
  * with edit_section_matches. */
-static int edit_strip_section_prefix(const char *keypath, size_t klen,
-                                     const char *sec, size_t sec_len,
-                                     const char **rest, size_t *rest_len)
+int edit_strip_section_prefix(const char *keypath, size_t klen,
+                              const char *sec, size_t sec_len,
+                              const char **rest, size_t *rest_len)
 {
     while (klen > 0 && edit_is_ws(keypath[0])) {
         keypath++;

@@ -19,6 +19,7 @@ set(TEPTRIS_SOURCES
     teptris/emit/emitter.c
     teptris/emit/writer.c
     teptris/edit/edit.c
+    teptris/edit/sourcemap.c
     teptris/schema/json_read.c
     teptris/schema/refs.c
     teptris/schema/metaschemas.c

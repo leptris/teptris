@@ -88,7 +88,7 @@ inside and silence on stdout/stderr.
 
 | check | standing |
 | --- | --- |
-| unit + corpus suites | 217/217 green (scalars, datetimes, table define-semantics, errors with line:col + byte spans, emit goldens incl. the canonical-form reference artifact, roundtrip property, schema validation: the 2020-12 practical subset + tombi's Definition A suite at 1173/1173 + the four TOML/JSON policies + vendored cargo-like/pyproject-like manifests — [SCHEMAS.md](SCHEMAS.md)) |
+| unit + corpus suites | 226/226 green (scalars, datetimes, table define-semantics, errors with line:col + byte spans, emit goldens incl. the canonical-form reference artifact, roundtrip property, strict TOML 1.0, source-map spans, schema validation: the 2020-12 practical subset + tombi's Definition A suite at 1173/1173 + the four TOML/JSON policies + vendored cargo-like/pyproject-like manifests — [SCHEMAS.md](SCHEMAS.md)) |
 | roundtrip property | parse → emit → parse tree equality + emit byte-stability over the corpus |
 | ASAN | full suite green + fuzz smoke (truncations, mutations, random bytes) clean |
 | parse matrix vs C/C++ references | teptris 379–547 MB/s, fastest on every shape vs tomlc99, tomlc17, cpptoml, toml11, tomlplusplus (4.1–9.8× the best competitor, run 7, 2026-12-15, M1 Max, min-of-10, pins toml11 v4.4.0 / tomlplusplus v3.5.1); the reproducible container X2 run at engine 0.3.38 (2026-12-16, ubuntu-24.04 x86_64) reads 304–838 MB/s, 2.8–6.2× — `benchmarks/LEDGER.md` |
@@ -194,6 +194,24 @@ strings and inline collections splice with parse-verified spans; the
 replacement is the value's TEXT, validated by the engine. Absent key
 → `TEPTRIS_ERR_STATE`; malformed span or replacement →
 `TEPTRIS_ERR_ARG`. Every runtime exposes it (see the bindings).
+
+### Source-map spans
+
+```c
+teptris_sourcemap *m = teptris_document_sourcemap(doc);
+teptris_span_entry e;
+teptris_sourcemap_find(m, "owner.name", 10, &e);
+/* e.value_start..e.value_end are the value's bytes in the input */
+teptris_sourcemap_free(m);
+```
+
+`teptris_document_sourcemap` builds the byte-exact statement source map
+of a parsed document (scanned on demand from the document's source — the
+parse path is untouched): one entry per `key = value` line, `[table]`
+/ `[[array-of-tables]]` header, and comment (full-line or trailing), in
+source order, with the 1-based line/column, the input-backed key text,
+and the key and value byte spans. `teptris_sourcemap_find` resolves a
+dotted path to its statement under the edit API's path rules.
 
 ## CLI
 

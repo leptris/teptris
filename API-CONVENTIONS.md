@@ -151,3 +151,29 @@ reads 717/0 (the 9 legalized invalid/ accepts flip to rejects).
 - **Python**: `teptris.loads(src, strict_toml_1_0=True)`.
 - **Rust**: `LoadOptions::strict_toml_1_0(true)`.
 - **JavaScript/TypeScript**: `loads(src, { strictToml10: true })`.
+
+## Source-map spans (2026-12-27)
+
+`teptris_document_sourcemap(doc)` builds the statement source map of a
+parsed document (issue #250): one `teptris_span_entry` per statement in
+source order — `TEPTRIS_SPAN_KEYVALUE`, `TEPTRIS_SPAN_TABLE`,
+`TEPTRIS_SPAN_TABLE_ARRAY`, `TEPTRIS_SPAN_COMMENT` (full-line and
+trailing). Every entry carries the `[start_offset, end_offset)` byte span
+of the statement, the 1-based line/column of its first byte, and the
+input-backed key text (`key`/`key_len`, `key_start`/`key_end`);
+key/value statements also carry `[value_start, value_end)`. Offsets are
+UTF-8 byte offsets into the parse input (the same contract as
+`teptris_error.start_offset`); the map is built on demand from the
+document's source and borrows the input (builder-built documents have
+none: NULL). `teptris_sourcemap_find(m, path, len, &out)` resolves a
+dotted path to its key/value statement under the same textual path
+rules as `teptris_edit_scalar`.
+
+- **C**: `teptris_document_sourcemap` / `teptris_sourcemap_count` /
+  `teptris_sourcemap_get` / `teptris_sourcemap_find` /
+  `teptris_sourcemap_free`.
+- **Ruby**: `Teptris::TOML.load_doc(src).sourcemap` (enumerable of
+  `Teptris::Span`), `doc.span("owner.name")`.
+- **Python**: `teptris.loads_doc(src).sourcemap()`.
+- **Rust**: `teptris::sourcemap(src)`.
+- **JavaScript/TypeScript**: `sourcemap(src)`.

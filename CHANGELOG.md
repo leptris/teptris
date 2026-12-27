@@ -16,6 +16,14 @@ as they land on main.
   CLI `--strict-toml-1-0` on every parse command;
   `TOML_VERSION=1.0 TOML_STRICT_1_0=1 scripts/toml-test-run.sh` reads
   717/0 (issue #248).
+- Source-map spans (issue #250): `teptris_document_sourcemap(doc)`
+  returns byte-exact statement spans over the parse input — one entry
+  per key/value line, `[table]` / `[[array-of-tables]]` header, and
+  comment (full-line or trailing) in source order, with the 1-based
+  line/column, the input-backed key text, and the key and value byte
+  spans; `teptris_sourcemap_find(m, "owner.name", ...)` resolves a
+  dotted path to its statement under the edit API's path rules. Built
+  on demand from the document's source — the parse path is untouched.
 
 ## [0.3.39] - 2026-12-21
 
