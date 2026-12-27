@@ -24,6 +24,15 @@ as they land on main.
   spans; `teptris_sourcemap_find(m, "owner.name", ...)` resolves a
   dotted path to its statement under the edit API's path rules. Built
   on demand from the document's source — the parse path is untouched.
+- Multi-error diagnostics (issue #249):
+  `teptris_parse_diagnostics(data, len, opts, &diags)` runs the parse
+  with statement-level recovery and returns every confirmed error in
+  source order (one diagnostic per broken statement; semantic errors
+  collected too); `teptris_diagnostics_count` / `_at` / `_free` read
+  and release the list. Returns `TEPTRIS_OK` iff the list is empty; the
+  first diagnostic is exactly `teptris_parse`'s error. The default
+  parse path is untouched. New fuzz harness `fuzz_parse_diagnostics`
+  asserts the agreement invariant in the nightly lane.
 
 ## [0.3.39] - 2026-12-21
 

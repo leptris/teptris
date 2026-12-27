@@ -108,7 +108,7 @@ docker build -t teptris-bench -f scripts/bench-container/Dockerfile . && docker 
 
 ## Fuzzing
 
-Four per-entrypoint libFuzzer harnesses under `test/fuzz/`, built with
+Per-entrypoint libFuzzer harnesses under `test/fuzz/`, built with
 `-fsanitize=fuzzer,address,undefined` and run nightly on a shared
 generated corpus (budget split evenly; `workflow_dispatch` takes a
 `minutes` override):
@@ -117,8 +117,11 @@ generated corpus (budget split evenly; `workflow_dispatch` takes a
 | --- | --- |
 | `fuzz_parse` | parse (input-driven `max_depth`) → full DOM walk through every typed accessor + `table_get` probes → emit → re-parse |
 | `fuzz_parse_batch` | `teptris_parse_batch`: N-doc slicing, zeroing contract, per-document-failure docs, ERR_ALLOC path |
+| `fuzz_parse_diagnostics` | `teptris_parse_diagnostics`: the recovery pass agrees with `teptris_parse` on the first error and never reports a diagnostic on a valid document |
 | `fuzz_plan` | plan build → walk → every result accessor drained |
 | `fuzz_dump` | builder op sequences → all three emitter views → flatten |
+| `fuzz_edit` | format-preserving edit: splice + reject paths |
+| `fuzz_schema` | schema compile/validate: diag handback, recursive `$ref` memo, regex subset |
 
 Found so far: two NULL-source `memcpy` UBs in dom clone growth
 (v0.3.3), plus the harness's own OOB reads. Crash artifacts are

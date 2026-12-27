@@ -61,6 +61,8 @@ struct teptris_document {
     size_t src_len; /* parse input length: the emit pre-size hint */
     const char *src; /* parse input (caller-owned; NULL for builder docs):
                       * the source map scans it */
+    teptris_diagnostics *diags; /* recovery sink (teptris_parse_diagnostics);
+                                 * NULL = stop at the first error */
 };
 
 /* Constructors (arena-owned, zeroed). Return NULL on allocation failure. */
