@@ -45,7 +45,15 @@ static teptris_status cst_decode_path(teptris_document* doc, const char* text, s
     ps.end = text + len;
     ps.max_depth = doc->max_depth ? doc->max_depth : 512;
     ps.flags = doc->flags;
-    teptris_view sbuf[8];
+    /* the parts array itself must outlive this frame: the scan callback
+     * keeps it until the lookup finishes. Allocate it in the document's
+     * arena like every other document-reachable allocation (a stack
+     * scratch here is a stack-use-after-return: the callback runs after
+     * this frame has popped). */
+    teptris_view* sbuf = teptris_arena_alloc(&doc->arena, 8 * sizeof(teptris_view));
+    if (sbuf == NULL) {
+        return TEPTRIS_ERR_ALLOC;
+    }
     teptris_status st = teptris_parse_key_path(&ps, sbuf, 8, parts, count);
     if (st != TEPTRIS_OK) {
         return st;
@@ -63,6 +71,9 @@ static const teptris_node* cst_descend(const teptris_node* t, const teptris_view
     for (size_t i = 0; i < n; i++) {
         if (t == NULL || t->kind != TEPTRIS_TABLE) {
             return NULL;
+        }
+        if (parts[i].ptr == NULL || parts[i].len == 0) {
+            return NULL; /* empty key: no table member to hash */
         }
         const teptris_entry* e = teptris_dom_table_find(t, parts[i].ptr, parts[i].len);
         if (e == NULL) {
@@ -180,6 +191,9 @@ static const teptris_node* cst_walk_header(cst_link_ctx* c, const teptris_view* 
         if (t == NULL || t->kind != TEPTRIS_TABLE) {
             return NULL;
         }
+        if (parts[i].ptr == NULL || parts[i].len == 0) {
+            return NULL; /* empty key: no table member to hash */
+        }
         const teptris_entry* e = teptris_dom_table_find(t, parts[i].ptr, parts[i].len);
         if (e == NULL) {
             return NULL;
@@ -268,7 +282,8 @@ static int cst_link_cb(void* ctxp, const edit_stmt* st) {
         teptris_view* parts = NULL;
         size_t count = 0;
         if (cst_decode_path(c->doc, src + st->key_start, st->key_end - st->key_start, &parts,
-                            &count) == TEPTRIS_OK) {
+                            &count) == TEPTRIS_OK &&
+            count > 0 && parts[count - 1].ptr != NULL && parts[count - 1].len > 0) {
             const teptris_node* owner =
                 cst_descend(cst->regions[c->region].table, parts, count - 1);
             const teptris_entry* e =

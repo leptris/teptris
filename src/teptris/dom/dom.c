@@ -7,6 +7,9 @@
 uint64_t teptris_dom_key_hash(const char *key, size_t key_len)
 {
     uint64_t h = 1469598103934665603ULL;
+    if (key == NULL || key_len == 0) {
+        return h; /* empty key: nothing to hash, nothing to read */
+    }
     for (size_t i = 0; i < key_len; i++) {
         h ^= (unsigned char)key[i];
         h *= 1099511628211ULL;
