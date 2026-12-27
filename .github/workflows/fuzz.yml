@@ -104,6 +104,16 @@ jobs:
             -Isrc/include -Isrc -o fuzz_parse_diagnostics \
             test/fuzz/fuzz_parse_diagnostics.c \
             src/teptris/*.c src/teptris/*/*.c src/teptris/*/*/*.c
+          # CST harness: the concrete syntax tree path (issue #252) -
+          # an unmutated document round-trips byte-for-byte, every
+          # mutator accepts or rejects, the spliced output parses and
+          # is idempotent, the source map is walked through every
+          # accessor; the decoded key paths crossing the statement
+          # scanner under ASan's detect_stack_use_after_return
+          clang -fsanitize=fuzzer,address,undefined -g -O1 -std=c99 \
+            -Isrc/include -Isrc -o fuzz_cst \
+            test/fuzz/fuzz_cst.c \
+            src/teptris/*.c src/teptris/*/*.c src/teptris/*/*/*.c
 
       - name: Fuzz
         run: |
@@ -114,7 +124,7 @@ jobs:
             echo "FUZZ_EXTENDED=1" >> "$GITHUB_ENV"
           fi
           SECS=$((MINS * 60))
-          SLICE=$((SECS / 7))
+          SLICE=$((SECS / 8))
           ./fuzz_parse corpus -max_total_time="$SLICE" -timeout=5 \
             -rss_limit_mb=2560 -artifact_prefix="$PWD/crashes/"
           ./fuzz_plan corpus -max_total_time="$SLICE" -timeout=5 \
@@ -128,6 +138,8 @@ jobs:
           ./fuzz_schema corpus -max_total_time="$SLICE" -timeout=5 \
             -rss_limit_mb=2560 -artifact_prefix="$PWD/crashes/"
           ./fuzz_parse_diagnostics corpus -max_total_time="$SLICE" -timeout=5 \
+            -rss_limit_mb=2560 -artifact_prefix="$PWD/crashes/"
+          ./fuzz_cst corpus -max_total_time="$SLICE" -timeout=5 \
             -rss_limit_mb=2560 -artifact_prefix="$PWD/crashes/"
 
       - name: Differential over the mutated corpus

@@ -121,6 +121,7 @@ generated corpus (budget split evenly; `workflow_dispatch` takes a
 | `fuzz_plan` | plan build → walk → every result accessor drained |
 | `fuzz_dump` | builder op sequences → all three emitter views → flatten |
 | `fuzz_edit` | format-preserving edit: splice + reject paths |
+| `fuzz_cst` | concrete syntax tree: byte-identical round trip, mutator accept/reject, spliced output parses + is idempotent, source map walk |
 | `fuzz_schema` | schema compile/validate: diag handback, recursive `$ref` memo, regex subset |
 
 Found so far: two NULL-source `memcpy` UBs in dom clone growth

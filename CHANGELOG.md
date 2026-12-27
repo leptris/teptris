@@ -60,8 +60,10 @@ as they land on main.
   header nor a statement (the implicit parent of `[a.b]`) makes the
   preserving emit `TEPTRIS_ERR_STATE` instead of dropping the key. The
   statement scanner behind the source map moved to `edit/stmts.c` and
-  is shared with the CST. Tests: `test/unit/test_cst.cpp` (13 cases).
-  Bindings: follow-up.
+  is shared with the CST. Tests: `test/unit/test_cst.cpp` (14 cases);
+  fuzz harness `fuzz_cst` (byte-identical unmutated round trip,
+  mutator accept/reject, spliced output parses + is idempotent, source
+  map walk) rides the nightly lane. Bindings: follow-up.
 
 ## [0.3.39] - 2026-12-21
 
