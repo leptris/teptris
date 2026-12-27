@@ -250,6 +250,32 @@ TEPTRIS_API teptris_status teptris_sourcemap_find(
     const teptris_sourcemap *m, const char *path, size_t path_len,
     teptris_span_entry *out);
 
+/* --------------------------------------------------------- diagnostics --
+ * Multi-error parse (issue #249): the recovery pass records EVERY error
+ * it can confirm, in source order, instead of stopping at the first.
+ * Recovery is statement-level — after a failure the scan resynchronizes
+ * at the next line that can start a statement, so one broken statement
+ * yields one diagnostic (cascades are suppressed). Semantic errors
+ * (duplicate keys, redefinitions) are collected too. The default
+ * teptris_parse is untouched: its first error equals diagnostics[0]. */
+typedef struct teptris_diagnostics teptris_diagnostics;
+
+/* Parse leniently and collect the diagnostics. *out is always set
+ * (non-NULL unless allocation failed) so the list can be read; free it
+ * with teptris_diagnostics_free. Returns TEPTRIS_OK iff the list is
+ * empty, otherwise the status of the first diagnostic; TEPTRIS_ERR_ARG
+ * on a NULL out; TEPTRIS_ERR_ALLOC when no list could be created. */
+TEPTRIS_API teptris_status teptris_parse_diagnostics(
+    const char *data, size_t len, const teptris_options *opts,
+    teptris_diagnostics **out);
+TEPTRIS_API size_t teptris_diagnostics_count(
+    const teptris_diagnostics *d);
+/* Borrowed from `d`; valid until teptris_diagnostics_free. NULL when i
+ * is out of range. */
+TEPTRIS_API const teptris_error *teptris_diagnostics_at(
+    const teptris_diagnostics *d, size_t i);
+TEPTRIS_API void teptris_diagnostics_free(teptris_diagnostics *d);
+
 /* Emit the toml-test wire shape: scalars as {"type":..,"value":..},
  * tables as objects, arrays as lists, insertion order.
  * Memory: *buf is malloc'd; caller frees with free(). */

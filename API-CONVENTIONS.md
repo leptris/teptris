@@ -177,3 +177,24 @@ rules as `teptris_edit_scalar`.
 - **Python**: `teptris.loads_doc(src).sourcemap()`.
 - **Rust**: `teptris::sourcemap(src)`.
 - **JavaScript/TypeScript**: `sourcemap(src)`.
+
+## Multi-error diagnostics (2026-12-27)
+
+`teptris_parse_diagnostics(data, len, opts, &diags)` (issue #249) runs
+the parse with statement-level recovery: after a failure it records the
+diagnostic and resynchronizes at the next line that can start a
+statement (a column-0 `[`, `#`, or `key =` line; continuation lines of
+a broken multiline value are skipped), so one broken statement yields
+one diagnostic and cascades are suppressed. The list is in source
+order and semantic errors (duplicate keys, redefinitions) are collected
+too. Returns `TEPTRIS_OK` iff the list is empty, otherwise the first
+diagnostic's status; `teptris_diagnostics_at(d, 0)` is exactly what
+`teptris_parse` reports for the same input. The default parse path is
+untouched.
+
+- **C**: `teptris_parse_diagnostics` / `teptris_diagnostics_count` /
+  `teptris_diagnostics_at` / `teptris_diagnostics_free`.
+- **Ruby**: `Teptris::TOML.validate(src)` → array of diagnostics.
+- **Python**: `teptris.diagnostics(src)`.
+- **Rust**: `teptris::diagnostics(src)`.
+- **JavaScript/TypeScript**: `diagnostics(src)`.

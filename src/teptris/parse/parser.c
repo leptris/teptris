@@ -914,6 +914,79 @@ teptris_status teptris_parse_inline(teptris_parser *ps, teptris_node **out)
 
 /* ------------------------------------------------------------ main loop -- */
 
+teptris_status teptris_parser_resync(teptris_parser *ps)
+{
+    const char *p = ps->p;
+    /* 1. the rest of the failing line */
+    while (p < ps->end && *p != '\n') {
+        p++;
+    }
+    /* 2. skip lines until one can start a statement: a column-0
+     * '[', '#', or a `key =` line. Indented continuation lines of a
+     * broken multiline value, closing brackets and string content are
+     * skipped. */
+    while (p < ps->end) {
+        if (*p == '\n') {
+            p++;
+            continue;
+        }
+        const char *ls = p;
+        const char *le = ls;
+        while (le < ps->end && *le != '\n') {
+            le++;
+        }
+        const char *lce = le;
+        if (lce > ls && lce[-1] == '\r') {
+            lce--;
+        }
+        if (lce > ls) {
+            unsigned char c = (unsigned char)*ls;
+            if (c == '[' || c == '#') {
+                ps->p = ls;
+                return TEPTRIS_OK;
+            }
+            if (c != ' ' && c != '\t' && c != '\r' && c != ']' &&
+                c != '}' && c != '"' && c != '\'') {
+                int inq = 0;
+                char qc = 0;
+                int eq = 0;
+                for (const char *q = ls; q < lce; q++) {
+                    char ch = *q;
+                    if (inq) {
+                        if (qc == '"' && ch == '\\' && q + 1 < lce) {
+                            q++;
+                            continue;
+                        }
+                        if (ch == qc) {
+                            inq = 0;
+                        }
+                        continue;
+                    }
+                    if (ch == '\'' || ch == '"') {
+                        inq = 1;
+                        qc = ch;
+                        continue;
+                    }
+                    if (ch == '=') {
+                        eq = 1;
+                        break;
+                    }
+                    if (ch == '#') {
+                        break;
+                    }
+                }
+                if (eq) {
+                    ps->p = ls;
+                    return TEPTRIS_OK;
+                }
+            }
+        }
+        p = (le < ps->end) ? le + 1 : ps->end;
+    }
+    ps->p = ps->end;
+    return TEPTRIS_ERR_STATE;
+}
+
 teptris_status teptris_parser_run(teptris_document *doc, const char *data,
                                   size_t len)
 {
@@ -935,6 +1008,7 @@ teptris_status teptris_parser_run(teptris_document *doc, const char *data,
     ps.end = data + len;
     ps.max_depth = doc->max_depth ? doc->max_depth : 512;
     ps.flags = doc->flags;
+    ps.diags = doc->diags;
 
     doc->root = teptris_dom_new_table(doc, TBL_EXPLICIT);
     if (doc->root == NULL) {
@@ -948,7 +1022,7 @@ teptris_status teptris_parser_run(teptris_document *doc, const char *data,
     for (;;) {
         st = tep_skip_ws(&ps);
         if (st != TEPTRIS_OK) {
-            return st;
+            goto fail;
         }
         if (ps.p >= ps.end) {
             break;
@@ -963,13 +1037,14 @@ teptris_status teptris_parser_run(teptris_document *doc, const char *data,
                 tep_adv(&ps, 2);
                 continue;
             }
-            return tep_fail_at(&ps, NULL, TEPTRIS_ERR_SYNTAX,
-                               "lone carriage return");
+            st = tep_fail_at(&ps, NULL, TEPTRIS_ERR_SYNTAX,
+                             "lone carriage return");
+            goto fail;
         }
         if (c == '#') {
             st = skip_comment(&ps);
             if (st != TEPTRIS_OK) {
-                return st;
+                goto fail;
             }
             continue;
         }
@@ -986,11 +1061,26 @@ teptris_status teptris_parser_run(teptris_document *doc, const char *data,
             st = parse_keyval(&ps);
         }
         if (st != TEPTRIS_OK) {
-            return st;
+            goto fail;
         }
         st = tep_finish_line(&ps);
         if (st != TEPTRIS_OK) {
+            goto fail;
+        }
+        continue;
+
+    fail:
+        if (ps.diags == NULL) {
             return st;
+        }
+        /* recovery pass: record the diagnostic, then resynchronize at
+         * the next statement start and keep parsing */
+        if (teptris_diag_sink_push(ps.diags, doc) != TEPTRIS_OK) {
+            return TEPTRIS_ERR_ALLOC;
+        }
+        ps.depth = 0;
+        if (teptris_parser_resync(&ps) != TEPTRIS_OK) {
+            break;
         }
     }
     return TEPTRIS_OK;

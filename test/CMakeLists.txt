@@ -32,6 +32,7 @@ add_executable(test_unit
     unit/test_schema.cpp
     unit/test_strict_1_0.cpp
     unit/test_sourcemap.cpp
+    unit/test_diagnostics.cpp
     unit/test_parse_batch.cpp
 )
 target_link_libraries(test_unit PRIVATE teptris GTest::gtest_main)

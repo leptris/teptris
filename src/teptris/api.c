@@ -94,6 +94,64 @@ teptris_status teptris_parse_batch(const char *const *data, const size_t *lens,
     return TEPTRIS_OK;
 }
 
+teptris_status teptris_parse_diagnostics(const char *data, size_t len,
+                                         const teptris_options *opts,
+                                         teptris_diagnostics **out)
+{
+    if (out == NULL) {
+        return TEPTRIS_ERR_ARG;
+    }
+    *out = NULL;
+    if (data == NULL && len > 0) {
+        return TEPTRIS_ERR_ARG;
+    }
+    teptris_diagnostics *diags = teptris_diag_sink_new();
+    if (diags == NULL) {
+        return TEPTRIS_ERR_ALLOC;
+    }
+    teptris_document *doc = calloc(1, sizeof(teptris_document));
+    if (doc == NULL) {
+        teptris_diagnostics_free(diags);
+        return TEPTRIS_ERR_ALLOC;
+    }
+    teptris_arena_init(&doc->arena);
+    doc->src_len = len;
+    doc->src = data;
+    doc->max_depth = (opts != NULL && opts->max_depth != 0) ? opts->max_depth
+                                                           : 512;
+    doc->flags = (opts != NULL) ? opts->flags : 0;
+    doc->diags = diags;
+    doc->err.status = TEPTRIS_OK;
+    doc->err.message = "";
+
+    teptris_status st = teptris_parser_run(doc, data, len);
+    if (st == TEPTRIS_ERR_ALLOC) {
+        teptris_document_free(doc);
+        teptris_diagnostics_free(diags);
+        return TEPTRIS_ERR_ALLOC;
+    }
+    if (st != TEPTRIS_OK && teptris_diagnostics_count(diags) == 0) {
+        /* pre-loop rejection (UTF-8 validation): the single diagnostic */
+        if (doc->err.status == TEPTRIS_OK) {
+            doc->err.status = st;
+        }
+        if (doc->err.message == NULL) {
+            doc->err.message = doc->err_msg;
+        }
+        if (teptris_diag_sink_push(diags, doc) != TEPTRIS_OK) {
+            teptris_document_free(doc);
+            teptris_diagnostics_free(diags);
+            return TEPTRIS_ERR_ALLOC;
+        }
+    }
+    teptris_document_free(doc);
+    *out = diags;
+    if (teptris_diagnostics_count(diags) == 0) {
+        return TEPTRIS_OK;
+    }
+    return teptris_diagnostics_at(diags, 0)->status;
+}
+
 void teptris_document_free(teptris_document *doc)
 {
     if (doc == NULL) {
