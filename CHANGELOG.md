@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.40] - 2026-12-27
+
 ### Added
 - Strict TOML 1.0 mode: `teptris_options.flags = TEPTRIS_OPT_STRICT_TOML_1_0`
   rejects the constructs TOML 1.1 legalized (`\e`, `\xNN`, optional
