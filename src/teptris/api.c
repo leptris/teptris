@@ -20,6 +20,7 @@ teptris_status teptris_parse(const char *data, size_t len,
     doc->src_len = len;
     doc->max_depth = (opts != NULL && opts->max_depth != 0) ? opts->max_depth
                                                            : 512;
+    doc->flags = (opts != NULL) ? opts->flags : 0;
     doc->err.status = TEPTRIS_OK;
     doc->err.message = "";
 
@@ -56,6 +57,7 @@ teptris_status teptris_parse_batch(const char *const *data, const size_t *lens,
     }
     uint32_t max_depth =
         (opts != NULL && opts->max_depth != 0) ? opts->max_depth : 512;
+    uint32_t flags = (opts != NULL) ? opts->flags : 0;
     for (size_t i = 0; i < n; i++) {
         teptris_document *doc = calloc(1, sizeof(teptris_document));
         if (doc == NULL) {
@@ -72,6 +74,7 @@ teptris_status teptris_parse_batch(const char *const *data, const size_t *lens,
         teptris_arena_init(&doc->arena);
         doc->src_len = lens[i];
         doc->max_depth = max_depth;
+        doc->flags = flags;
         doc->err.status = TEPTRIS_OK;
         doc->err.message = "";
         teptris_status st = teptris_parser_run(doc, data[i], lens[i]);

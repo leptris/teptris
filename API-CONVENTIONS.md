@@ -128,3 +128,26 @@ canonical literal-first text byte-identical.
   `Document::to_toml_string_with(&EmitOptions)` —
   `EmitOptions { string_style: StringStyle::Basic }` (teptris-rs#100;
   replaces lutaml-rs's `ruby_toml_quotes` post-processor).
+
+## Strict TOML 1.0 mode — portability validation (2026-12-27)
+
+The default grammar is the TOML 1.1 draft as a strict superset of 1.0
+(owner decision 2026-10-22). `teptris_options.flags` (the first
+reserved word of the frozen options struct; zero = today's behaviour)
+carries `TEPTRIS_OPT_STRICT_TOML_1_0`: reject the constructs 1.1
+legalized so an accepted document is portable to a 1.0-only parser —
+`\e`, `\xNN`, optional seconds in times/date-times, and newlines,
+comments or a trailing comma inside inline tables. The error names the
+construct with the usual line/column/E5 span; nothing else changes
+(arrays stay lenient; 1.0 documents parse identically in both modes).
+`scripts/toml-test-run.sh` with `TOML_VERSION=1.0 TOML_STRICT_1_0=1`
+reads 717/0 (the 9 legalized invalid/ accepts flip to rejects).
+
+- **C**: `teptris_parse(data, len, &opts, &doc)` with
+  `opts.flags = TEPTRIS_OPT_STRICT_TOML_1_0` (and `teptris_parse_batch`);
+  CLI `teptris validate --strict-toml-1-0 file`.
+- **Ruby**: `Teptris::TOML.load(src, strict: :toml_1_0)` (and
+  `safe_load`, `load_doc`, `load_file`).
+- **Python**: `teptris.loads(src, strict_toml_1_0=True)`.
+- **Rust**: `LoadOptions::strict_toml_1_0(true)`.
+- **JavaScript/TypeScript**: `loads(src, { strictToml10: true })`.

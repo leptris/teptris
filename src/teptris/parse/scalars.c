@@ -155,10 +155,18 @@ teptris_status tep_scan_basic(teptris_parser *ps, bool ml, char *out,
                 tep_adv(ps, 1);
                 break;
             case 'e': /* TOML 1.1: ESC */
+                if (tep_strict_1_0(ps)) {
+                    return tep_fail_at(ps, ps->p - 1, TEPTRIS_ERR_SYNTAX,
+                                       "\\e escape is TOML 1.1, not TOML 1.0");
+                }
                 PUTCH(out, n, 0x1B);
                 tep_adv(ps, 1);
                 break;
             case 'x': { /* TOML 1.1: \xNN, first 256 codepoints */
+                if (tep_strict_1_0(ps)) {
+                    return tep_fail_at(ps, ps->p - 1, TEPTRIS_ERR_SYNTAX,
+                                       "\\xNN escape is TOML 1.1, not TOML 1.0");
+                }
                 tep_adv(ps, 1);
                 uint32_t cp;
                 teptris_status st2 = read_hex(ps, 2, &cp);

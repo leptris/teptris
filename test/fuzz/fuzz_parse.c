@@ -7,6 +7,7 @@
  * libFuzzer guarantees for the duration of the callback. */
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "teptris/teptris.h"
 
@@ -67,13 +68,15 @@ static void walk(const teptris_node *n, int depth) {
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (size == 0 || size > (1u << 20)) return 0;
 
-    /* depth limit driven by the input: default, 1, 4, 64 - deep docs
-     * must fail with ERR_DEPTH, shallow ones parse; both paths free */
+    /* depth limit and grammar mode driven by the input: default, 1, 4,
+     * 64 - deep docs must fail with ERR_DEPTH, shallow ones parse; the
+     * odd inputs take the strict TOML 1.0 gates; both paths free */
     teptris_options opts;
-    opts.max_depth = 0;
+    memset(&opts, 0, sizeof(opts));
     if (size >= 2) {
         static const uint32_t depths[4] = {0, 1, 4, 64};
         opts.max_depth = depths[data[0] % 4];
+        if (data[1] & 1) opts.flags = TEPTRIS_OPT_STRICT_TOML_1_0;
     }
 
     teptris_document *doc = NULL;

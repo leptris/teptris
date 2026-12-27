@@ -18,6 +18,11 @@ note in the CHANGELOG.
   node, emit, builder, edit, error, status, version (string + part
   macros). Symbol names, opaque handle sizes, enum values, struct
   layouts (where exposed), and call semantics do not change.
+  Options structs grow through their `_reserved` words and never
+  change size: `teptris_options.flags` (v0.3.40, `TEPTRIS_OPT_*`
+  bitmask) took the first reserved word — a caller that zeroes the
+  struct keeps the default behaviour, and older binaries keep their
+  layout.
 - `src/include/teptris/plan.h` — the descriptor-plan ABI
   (`TEPTRIS_PLAN_ABI_VERSION 1`).
 - `src/include/teptris/schema.h` — the schema-validation ABI

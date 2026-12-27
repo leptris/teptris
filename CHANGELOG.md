@@ -6,6 +6,17 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- Strict TOML 1.0 mode: `teptris_options.flags = TEPTRIS_OPT_STRICT_TOML_1_0`
+  rejects the constructs TOML 1.1 legalized (`\e`, `\xNN`, optional
+  seconds, inline-table newlines/comments/trailing comma) with the
+  usual line/column/span error, so an accepted document is portable to a
+  1.0-only parser; `flags == 0` keeps the default grammar byte-identical
+  (the flag takes the options struct's first reserved word — same layout).
+  CLI `--strict-toml-1-0` on every parse command;
+  `TOML_VERSION=1.0 TOML_STRICT_1_0=1 scripts/toml-test-run.sh` reads
+  717/0 (issue #248).
+
 ## [0.3.39] - 2026-12-21
 
 ### Added

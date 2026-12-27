@@ -180,7 +180,7 @@ jobs:
             corpus/toml-test/tests/valid bench-corpus test/differential-fixtures
 
   conformance:
-    name: toml-test (1.1 view)
+    name: toml-test (1.1 view + strict 1.0 view)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -203,3 +203,7 @@ jobs:
           find build -name teptris -type f -exec cp {} build/cli/ \; 2>/dev/null || true
           ls build/cli/
           TOML_VERSION=1.1 bash scripts/toml-test-run.sh
+          # the strict TOML 1.0 gate: the 1.0 view under
+          # TEPTRIS_OPT_STRICT_TOML_1_0 reads 717/0 — the 9 accepts of
+          # the default superset flip to rejects (issue #248)
+          TOML_VERSION=1.0 TOML_STRICT_1_0=1 bash scripts/toml-test-run.sh

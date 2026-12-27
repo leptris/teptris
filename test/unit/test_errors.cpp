@@ -93,8 +93,8 @@ TEST(Errors, DepthOptionRaisesLimit)
     in.append(600, '[');
     in.append(600, ']');
     teptris_options opts;
+    memset(&opts, 0, sizeof(opts));
     opts.max_depth = 1000;
-    memset(opts._reserved, 0, sizeof(opts._reserved));
     teptris_document *doc = nullptr;
     teptris_status st = teptris_parse(in.data(), in.size(), &opts, &doc);
     EXPECT_EQ(st, TEPTRIS_OK);

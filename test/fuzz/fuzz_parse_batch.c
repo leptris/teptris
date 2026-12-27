@@ -5,9 +5,10 @@
  * teptris_document_error), ERR_ALLOC means nothing to free, and the
  * n == 0 no-op is safe. ASan/UBSan verify the zeroing and partial
  * failure paths; the shared opts pointer is exercised with an
- * input-driven max_depth. */
+ * input-driven max_depth and strict-TOML-1.0 mode. */
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "teptris/teptris.h"
 
@@ -30,7 +31,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
 
     teptris_options opts;
+    memset(&opts, 0, sizeof(opts));
     opts.max_depth = (sel & 0x10) ? 2 : 0; /* some cells take the deep-reject path */
+    if (sel & 0x20) opts.flags = TEPTRIS_OPT_STRICT_TOML_1_0;
 
     teptris_document *out[MAX_DOCS];
     teptris_status sts[MAX_DOCS];

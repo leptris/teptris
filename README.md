@@ -50,6 +50,13 @@ teptris implements the **TOML 1.1 draft as a strict superset of
   1.1 view (pin `96fd088`), and the 1.0 view is 708/9 — the nine
   accepts are exactly the 1.1-legalized constructs above, listed in
   `scripts/toml-test-run.sh`.
+- **Strict TOML 1.0 is a flag, not a fork**: `teptris_options.flags =
+  TEPTRIS_OPT_STRICT_TOML_1_0` (CLI `--strict-toml-1-0`) rejects
+  those constructs — `\e`, `\xNN`, optional seconds, inline-table
+  newlines/comments/trailing commas — with the usual line/column/span
+  error, so an accepted document is portable to a 1.0-only parser.
+  Under the flag the 1.0 view reads **717/0**; 1.0 documents parse
+  identically in both modes (API-CONVENTIONS.md).
 - Value-level correctness beyond toml-test is differential-tested
   against the reference implementation with zero divergences
   (266/266 valid cases + the 9-shape corpus, every CI push).
