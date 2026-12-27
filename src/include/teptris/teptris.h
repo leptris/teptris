@@ -100,6 +100,16 @@ typedef struct teptris_options {
  * default permissive grammar byte-for-byte. */
 #define TEPTRIS_OPT_STRICT_TOML_1_0 0x1u
 
+/* teptris_options.flags: parse with the concrete syntax tree attached
+ * (issue #252) — every source statement linked to the node it
+ * produced, with its byte span, so teptris_document_emit_preserving
+ * writes the ORIGINAL bytes back for every node a mutator did not
+ * touch (comments, blank lines, spacing, CRLF included). Costs one
+ * scan of the input at parse; without the flag the parse path is
+ * byte-identical to before, and teptris_document_emit_preserving still
+ * works — it builds the CST from the document's source on first use. */
+#define TEPTRIS_OPT_CST 0x2u
+
 /* TOML string quoting style for emit (teptris_document_emit_ex,
  * teptris_writer_new_ex). Both styles emit valid TOML that parses back
  * to the same value; only the text differs. Bare keys stay bare. */
@@ -193,6 +203,75 @@ TEPTRIS_API teptris_status teptris_edit_scalar(const char *src, size_t len,
                                                const char *keypath,
                                                const char *replacement,
                                                char **buf, size_t *out_len);
+
+/* ------------------------------------------- format-preserving mutation --
+ * The concrete syntax tree path (issue #252): parse -> edit -> emit
+ * with every untouched byte kept. Mutation goes through the node
+ * setters below; each marks what changed, and
+ * teptris_document_emit_preserving re-emits the original bytes for
+ * everything else. The canonical teptris_document_emit sees the same
+ * DOM and ignores the marks.
+ *
+ * Value text follows teptris_edit_scalar's contract: the caller hands
+ * the value's TOML TEXT ("42", "\"str\"", "2026-01-01", "{a = 1}",
+ * "[1, 2]"), validated by the engine by parsing it — a rejected text
+ * is TEPTRIS_ERR_ARG and the document is left exactly as it was.
+ * Nodes are the read API's handles (const): the mutator writes through
+ * the document that owns them. A node that is a section (a [table]
+ * table or a [[array-of-tables]] array) is structure, not a value:
+ * replacing, removing or appending one is TEPTRIS_ERR_ARG.
+ *
+ * Memory: values are copied into the document's arena; nothing to
+ * free until teptris_document_free. */
+
+/* Replace a node's value (scalar, inline table or array) in place;
+ * the node's kind may change. TEPTRIS_ERR_ARG on a section or the
+ * root, or on text that is not exactly one TOML value. */
+TEPTRIS_API teptris_status teptris_node_set_value(teptris_document *doc,
+                                     const teptris_node *node,
+                                     const char *text, size_t len);
+
+/* Set `key` in a table: an existing key's value is replaced (same
+ * contract as teptris_node_set_value), an absent key is inserted as a
+ * new statement. An inline table re-emits wholesale with the new
+ * member; a [section] table (or the root) gets a `key = value` line
+ * appended after its last own statement. */
+TEPTRIS_API teptris_status teptris_node_table_set_value(
+    teptris_document *doc, const teptris_node *table, const char *key,
+    size_t key_len, const char *text, size_t len);
+
+/* Remove a key from a table. The statement's whole line goes with it
+ * (its trailing comment included); the comments and blank lines
+ * around it stay. TEPTRIS_ERR_STATE on an absent key,
+ * TEPTRIS_ERR_ARG on a key whose value is a section. */
+TEPTRIS_API teptris_status teptris_node_table_remove(teptris_document *doc,
+                                         const teptris_node *table,
+                                         const char *key, size_t key_len);
+
+/* Append one element to an array value; the array is re-emitted in
+ * canonical form (comments inside it do not survive). TEPTRIS_ERR_ARG
+ * on a [[array-of-tables]] (sections are not appended values). */
+TEPTRIS_API teptris_status teptris_node_array_append(teptris_document *doc,
+                                         const teptris_node *array,
+                                         const char *text, size_t len);
+
+/* Emit the document over its own source bytes: every statement a
+ * mutator did not touch is written back byte-for-byte — comments,
+ * blank lines, indentation, spacing around '=', trailing comments and
+ * CRLF endings included — and only the changed values, removed lines
+ * and inserted keys differ. Idempotent (the marks are not consumed);
+ * the output is valid TOML for the same DOM as teptris_document_emit.
+ * A replaced value takes the canonical spelling (literal strings); an
+ * appended array and a mutated inline table re-emit wholesale; an
+ * inserted key lands after the owning table's last statement (a
+ * dotted key repeats its prefix) with the document's line ending.
+ * TEPTRIS_ERR_STATE when the document has no source (built through
+ * the builder) or when an inserted key has no statement to anchor to
+ * (a table that owns neither a header nor a statement, e.g. the
+ * implicit parent of [a.b]); TEPTRIS_ERR_ALLOC on allocation failure.
+ * Memory: *buf is malloc'd; caller frees with free(). */
+TEPTRIS_API teptris_status teptris_document_emit_preserving(
+    const teptris_document *doc, char **buf, size_t *len);
 
 /* ---------------------------------------------------------- source map --
  * Byte-exact statement spans over a parsed document (issue #250). One

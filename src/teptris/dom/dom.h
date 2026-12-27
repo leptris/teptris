@@ -14,6 +14,18 @@
 #define TBL_INLINE 0x08u   /* inline table value: immutable */
 #define ARR_AOT 0x10u      /* array created by [[...]] headers */
 
+/* Concrete-syntax-tree marks (issue #252): set by the mutators in
+ * dom/mutate.c, read by the preserving emitter (edit/cst.h). A
+ * document that is never mutated never carries them; every reader is
+ * blind to them. The three top bits are the ones no table/array flag
+ * uses. */
+#define NODE_CST_DIRTY 0x20u   /* value replaced: re-emit the value, keep
+                                * the line's other bytes */
+#define NODE_CST_REMOVED 0x40u /* statement dropped from the output */
+#define NODE_CST_FRESH 0x80u   /* no source statement behind this node */
+
+struct teptris_cst; /* edit/cst.h */
+
 typedef struct teptris_entry {
     teptris_view key;    /* view into the parse input */
     teptris_node *value;
@@ -63,6 +75,11 @@ struct teptris_document {
                       * the source map scans it */
     teptris_diagnostics *diags; /* recovery sink (teptris_parse_diagnostics);
                                  * NULL = stop at the first error */
+    struct teptris_cst *cst; /* concrete syntax tree (issue #252): attached
+                              * by TEPTRIS_OPT_CST at parse, or lazily by
+                              * teptris_document_emit_preserving; NULL when
+                              * absent or for builder documents. Arena-
+                              * backed: nothing to free. */
 };
 
 /* Constructors (arena-owned, zeroed). Return NULL on allocation failure. */
@@ -126,5 +143,12 @@ teptris_status teptris_dom_table_insert_slot(teptris_document *doc,
 
 teptris_status teptris_dom_array_push(teptris_document *doc, teptris_node *array,
                                       teptris_node *value);
+
+/* Detach entry `entry_idx` from a table, keeping insertion order (the
+ * remaining entries shift down and the hash index is rebuilt). The
+ * detached value node stays alive in the arena — the CST reads its
+ * marks. */
+void teptris_dom_table_remove(teptris_document *doc, teptris_node *table,
+                              size_t entry_idx);
 
 #endif /* TEPTRIS_DOM_H */

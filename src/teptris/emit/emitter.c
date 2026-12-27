@@ -55,6 +55,12 @@ static void emit_value(ebuf *b, const teptris_node *n,
     }
 }
 
+void teptris_emit_value_into(ebuf *b, const teptris_node *n,
+                             teptris_string_style style)
+{
+    emit_value(b, n, style);
+}
+
 static void emit_inline_table(ebuf *b, const teptris_node *t,
                               teptris_string_style style)
 {

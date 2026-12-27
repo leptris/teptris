@@ -167,6 +167,30 @@ teptris_status teptris_dom_table_insert_slot(teptris_document *doc,
     return TEPTRIS_OK;
 }
 
+void teptris_dom_table_remove(teptris_document *doc, teptris_node *t,
+                              size_t entry_idx)
+{
+    if (entry_idx >= t->as.table.len) {
+        return;
+    }
+    size_t tail = t->as.table.len - entry_idx - 1;
+    if (tail > 0) {
+        memmove(&t->as.table.entries[entry_idx],
+                &t->as.table.entries[entry_idx + 1],
+                tail * sizeof(teptris_entry));
+    }
+    t->as.table.len--;
+    /* the index holds positions, so a shift invalidates every probe:
+     * rebuild in place over the same capacity */
+    if (t->as.table.idx_cap != 0) {
+        memset(t->as.table.index, 0, t->as.table.idx_cap * sizeof(uint32_t));
+        for (size_t i = 0; i < t->as.table.len; i++) {
+            index_insert(t, (uint32_t)i, t->as.table.entries[i].hash);
+        }
+    }
+    (void)doc;
+}
+
 teptris_status teptris_dom_array_push(teptris_document *doc, teptris_node *a,
                                       teptris_node *value)
 {

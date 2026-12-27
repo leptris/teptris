@@ -34,6 +34,7 @@ add_executable(test_unit
     unit/test_sourcemap.cpp
     unit/test_diagnostics.cpp
     unit/test_parse_batch.cpp
+    unit/test_cst.cpp
 )
 target_link_libraries(test_unit PRIVATE teptris GTest::gtest_main)
 target_include_directories(test_unit PRIVATE ${CMAKE_SOURCE_DIR}/src)
