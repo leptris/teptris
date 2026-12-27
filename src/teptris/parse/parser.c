@@ -791,6 +791,30 @@ teptris_status teptris_parse_array(teptris_parser *ps, teptris_node **out)
     return TEPTRIS_OK;
 }
 
+/* Inline-table member gap. TOML 1.1 accepts newlines (with comments)
+ * between members and a trailing comma before '}'; the 1.0-strict
+ * versions of those documents live in the versioned corpus's
+ * invalid/ tree for parsers targeting 1.0 only. Strict mode
+ * (TEPTRIS_OPT_STRICT_TOML_1_0) enforces the 1.0 grammar: spaces and
+ * tabs only. */
+static teptris_status inline_gap(teptris_parser *ps)
+{
+    if (!tep_strict_1_0(ps)) {
+        return skip_array_gap(ps);
+    }
+    teptris_status st = tep_skip_ws(ps);
+    if (st != TEPTRIS_OK) {
+        return st;
+    }
+    if (ps->p < ps->end &&
+        (*ps->p == '\n' || *ps->p == '\r' || *ps->p == '#')) {
+        return tep_fail_at(
+            ps, NULL, TEPTRIS_ERR_SYNTAX,
+            "newline or comment in an inline table is TOML 1.1, not TOML 1.0");
+    }
+    return TEPTRIS_OK;
+}
+
 teptris_status teptris_parse_inline(teptris_parser *ps, teptris_node **out)
 {
     teptris_document *doc = ps->doc;
@@ -807,9 +831,11 @@ teptris_status teptris_parse_inline(teptris_parser *ps, teptris_node **out)
     /* TOML 1.1 grammar: newlines (with comments) between members and
      * a trailing comma before '}' are accepted; the 1.0-strict
      * versions of those documents live in the versioned corpus's
-     * invalid/ tree for parsers targeting 1.0 only. */
+     * invalid/ tree for parsers targeting 1.0 only. Strict mode
+     * rejects both (inline_gap + after_comma below). */
+    bool after_comma = false;
     for (;;) {
-        teptris_status st = skip_array_gap(ps);
+        teptris_status st = inline_gap(ps);
         if (st != TEPTRIS_OK) {
             return st;
         }
@@ -818,6 +844,11 @@ teptris_status teptris_parse_inline(teptris_parser *ps, teptris_node **out)
                                "unterminated inline table");
         }
         if (*ps->p == '}') {
+            if (after_comma && tep_strict_1_0(ps)) {
+                return tep_fail_at(
+                    ps, NULL, TEPTRIS_ERR_SYNTAX,
+                    "trailing comma in an inline table is TOML 1.1, not TOML 1.0");
+            }
             tep_adv(ps, 1);
             break;
         }
@@ -860,12 +891,13 @@ teptris_status teptris_parse_inline(teptris_parser *ps, teptris_node **out)
             }
         }
 
-        st = skip_array_gap(ps);
+        st = inline_gap(ps);
         if (st != TEPTRIS_OK) {
             return st;
         }
         if (ps->p < ps->end && *ps->p == ',') {
             tep_adv(ps, 1);
+            after_comma = true;
             continue;
         }
         if (ps->p < ps->end && *ps->p == '}') {
@@ -902,6 +934,7 @@ teptris_status teptris_parser_run(teptris_document *doc, const char *data,
     ps.p = data + off;
     ps.end = data + len;
     ps.max_depth = doc->max_depth ? doc->max_depth : 512;
+    ps.flags = doc->flags;
 
     doc->root = teptris_dom_new_table(doc, TBL_EXPLICIT);
     if (doc->root == NULL) {

@@ -11,9 +11,16 @@ typedef struct teptris_parser {
     const char *end;  /* one past last input byte */
     uint32_t depth;
     uint32_t max_depth;
+    uint32_t flags; /* TEPTRIS_OPT_* (doc->flags) */
     teptris_node *cur; /* open table (root until the first header) */
     teptris_view cur_path; /* input-backed header text ('' = root) */
 } teptris_parser;
+
+/* Strict TOML 1.0 mode: the 1.1-legalized constructs are rejected. */
+static inline bool tep_strict_1_0(const teptris_parser *ps)
+{
+    return (ps->flags & TEPTRIS_OPT_STRICT_TOML_1_0) != 0;
+}
 
 /* parser.c entry: validates UTF-8, skips BOM, runs the line loop. */
 teptris_status teptris_parser_run(teptris_document *doc, const char *data,

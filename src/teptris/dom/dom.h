@@ -57,6 +57,7 @@ struct teptris_document {
     teptris_error err;
     char err_msg[192];
     uint32_t max_depth;
+    uint32_t flags; /* TEPTRIS_OPT_* from the parse options */
     size_t src_len; /* parse input length: the emit pre-size hint */
 };
 

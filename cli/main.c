@@ -20,6 +20,10 @@ static void usage(FILE *out, const char *prog)
             "    --schema F    also validate against the JSON Schema in F\n"
             "                  (exit 0 valid, 1 with the error list, 2 for\n"
             "                  usage or an unusable schema)\n"
+            "    --strict-toml-1-0\n"
+            "                  reject the TOML 1.1-legalized constructs so an\n"
+            "                  accepted file is portable to TOML 1.0 parsers\n"
+            "                  (applies to every parse command)\n"
             "  set <file> <key.path> <value>\n"
             "                  format-preserving in-place edit: rewrite\n"
             "                  exactly that value's bytes (single-line\n"
@@ -138,6 +142,7 @@ int main(int argc, char **argv)
     }
 
     int natural = 0;
+    int strict_10 = 0;
     const char *path = "-";
     const char *schema_path = NULL;
     for (int i = 2; i < argc; i++) {
@@ -145,6 +150,8 @@ int main(int argc, char **argv)
             natural = 1;
         } else if (strcmp(argv[i], "--schema") == 0 && i + 1 < argc) {
             schema_path = argv[++i];
+        } else if (strcmp(argv[i], "--strict-toml-1-0") == 0) {
+            strict_10 = 1;
         } else {
             path = argv[i];
         }
@@ -164,8 +171,13 @@ int main(int argc, char **argv)
         return 2;
     }
 
+    teptris_options opts;
+    memset(&opts, 0, sizeof(opts));
+    if (strict_10) {
+        opts.flags |= TEPTRIS_OPT_STRICT_TOML_1_0;
+    }
     teptris_document *doc = NULL;
-    teptris_status st = teptris_parse(data, len, NULL, &doc);
+    teptris_status st = teptris_parse(data, len, strict_10 ? &opts : NULL, &doc);
     if (st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         fprintf(stderr, "%s:%zu:%zu: error: %s\n",

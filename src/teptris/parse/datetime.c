@@ -75,7 +75,7 @@ static teptris_status finish_node(teptris_parser *ps, teptris_kind kind,
  * as ERR_SYNTAX with a message in *err. */
 static teptris_status dt_scan(const char *p, const char *end,
                               teptris_datetime *dt, teptris_kind *kind,
-                              size_t *consumed, const char **err)
+                              size_t *consumed, const char **err, bool strict)
 {
     const char *start = p;
     memset(dt, 0, sizeof(*dt));
@@ -124,6 +124,9 @@ static teptris_status dt_scan(const char *p, const char *end,
             }
             s = d2(p + 6);
             sec_consumed = 8;
+        } else if (strict) {
+            *err = "seconds are required in TOML 1.0";
+            return TEPTRIS_ERR_SYNTAX;
         }
         if (h > 23) {
             *err = "invalid hour";
@@ -200,6 +203,9 @@ static teptris_status dt_scan(const char *p, const char *end,
         }
         s = d2(p + 6);
         sec_consumed = 8;
+    } else if (strict) {
+        *err = "seconds are required in TOML 1.0";
+        return TEPTRIS_ERR_SYNTAX;
     }
     if (h > 23) {
         *err = "invalid hour";
@@ -249,7 +255,8 @@ teptris_status teptris_parse_datetime(teptris_parser *ps, teptris_node **out)
     teptris_datetime dt;
     teptris_kind kind;
     size_t consumed;
-    teptris_status st = dt_scan(p, end, &dt, &kind, &consumed, &err);
+    teptris_status st = dt_scan(p, end, &dt, &kind, &consumed, &err,
+                                tep_strict_1_0(ps));
     if (st != TEPTRIS_OK) {
         return tep_fail_at(ps, NULL, st, err);
     }
@@ -262,7 +269,7 @@ teptris_status teptris_datetime_from_str(const char *s, size_t len,
 {
     const char *err = NULL;
     size_t consumed;
-    teptris_status st = dt_scan(s, s + len, dt, kind, &consumed, &err);
+    teptris_status st = dt_scan(s, s + len, dt, kind, &consumed, &err, false);
     if (st != TEPTRIS_OK) {
         return st;
     }

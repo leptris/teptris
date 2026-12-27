@@ -34,14 +34,20 @@ fi
 rm -rf "$VIEW"
 /tmp/teptris-toml-test-bin copy -toml="$VERSION" "$VIEW"
 
+# TOML_STRICT_1_0=1: run the same view under TEPTRIS_OPT_STRICT_TOML_1_0
+# (the CLI's --strict-toml-1-0). With TOML_VERSION=1.0 the 1.0 view then
+# reads 717/0: the 9 1.1-legalized invalid/ cases flip to rejects.
+STRICT_FLAG=""
+[ "${TOML_STRICT_1_0:-0}" = "1" ] && STRICT_FLAG="--strict-toml-1-0"
+
 pass=0; fail=0
 while IFS= read -r f; do
-    if $CLI parse "$f" 2>/dev/null > /tmp/tt.json && python3 scripts/json_eq.py /tmp/tt.json "${f%.toml}.json"; then
+    if $CLI parse $STRICT_FLAG "$f" 2>/dev/null > /tmp/tt.json && python3 scripts/json_eq.py /tmp/tt.json "${f%.toml}.json"; then
         pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL valid: $f"; fi
 done < <(find "$VIEW/valid" -name "*.toml" | sort)
 while IFS= read -r f; do
-    if $CLI validate "$f" >/dev/null 2>&1; then
+    if $CLI validate $STRICT_FLAG "$f" >/dev/null 2>&1; then
         fail=$((fail+1)); echo "FAIL invalid (accepted): $f"; else pass=$((pass+1)); fi
 done < <(find "$VIEW/invalid" -name "*.toml" | sort)
-echo "toml-test @$PIN (view $VERSION): $pass pass, $fail fail"
+echo "toml-test @$PIN (view $VERSION, strict_toml_1_0=${TOML_STRICT_1_0:-0}): $pass pass, $fail fail"
 [ "$fail" -eq 0 ]

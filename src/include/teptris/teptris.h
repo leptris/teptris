@@ -86,8 +86,19 @@ typedef struct teptris_error {
 
 typedef struct teptris_options {
     uint32_t max_depth; /* 0 = default (512) */
-    uint32_t _reserved[3];
+    uint32_t flags;     /* TEPTRIS_OPT_* bitmask; 0 = the TOML 1.1 superset */
+    uint32_t _reserved[2];
 } teptris_options;
+
+/* teptris_options.flags: reject the constructs TOML 1.1 legalized, so
+ * an accepted document is guaranteed portable to a TOML 1.0-only
+ * implementation (tomllib, toml-rs, tomlrb, ...):
+ *   - the \e (ESC) and \xNN escapes
+ *   - optional seconds in times and date-times
+ *   - newlines/comments inside inline tables and their trailing comma
+ * Everything else is unchanged; flags == 0 (or opts == NULL) keeps the
+ * default permissive grammar byte-for-byte. */
+#define TEPTRIS_OPT_STRICT_TOML_1_0 0x1u
 
 /* TOML string quoting style for emit (teptris_document_emit_ex,
  * teptris_writer_new_ex). Both styles emit valid TOML that parses back
