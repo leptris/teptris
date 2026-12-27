@@ -59,6 +59,8 @@ struct teptris_document {
     uint32_t max_depth;
     uint32_t flags; /* TEPTRIS_OPT_* from the parse options */
     size_t src_len; /* parse input length: the emit pre-size hint */
+    const char *src; /* parse input (caller-owned; NULL for builder docs):
+                      * the source map scans it */
 };
 
 /* Constructors (arena-owned, zeroed). Return NULL on allocation failure. */
