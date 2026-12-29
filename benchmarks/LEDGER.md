@@ -1172,3 +1172,125 @@ Binding dumps closeout (GitHub Actions ubuntu-26.04 x86_64; engine
   the engine writer round closing the previous near-ties; @iarna
   3.24–5.01× on 8 dump shapes (array-heavy reject), @ltd/j-toml
   1.21–51.85× on 9; native roundtrip 9/9 at 4.3–17.4× (best-of-40).
+
+## Ruby tier on Ruby 4.1.0 — YJIT off / on (teptris-ruby#229, 2026-12-28)
+
+GitHub Actions ubuntu-26.04 x86_64 runner, 2026-12-28 CI run (lang-tier
+run 52256939352, cells ruby 3.3.14, ruby 4.1.0, ruby 4.1.0 +
+`RUBY_YJIT_ENABLE=1`); engine v0.3.40, teptris-ruby 0.3.40.0, tomlib
+0.7.3, tomlrb 3.0.0. Commands as run 8: `benchmark/lang_tier.rb corpus
+12` (parse + materialize, best-of-12), `dump_tier.rb corpus 40`
+(best-of-40), `native_tier.rb corpus 5` (best-of-5 — tomlib's
+pure-Ruby parse dominates the comparison). The binding-bench
+prev-vs-head gate carries the same three cells at the 0.90 floor
+(2026-12-28 run 52256939422, all green).
+
+Within the run, Ruby 4.1.0 (YJIT off) beats the Ruby 3.3.14 cell on
+all 9 parse shapes (3.08 vs 3.60 ms array_heavy, 13.69 vs 17.37 ms
+scalar_int, 8.31 vs 11.15 ms scalar_string). YJIT compiles only the
+Ruby-side materialization — the parse is native — and the 4.1 + YJIT
+cell reads 0.6-13% slower than YJIT off (3.27 vs 3.08 ms
+array_heavy) while tomlrb gains up to 37% (106 -> 67 ms
+datetime_heavy); the 4.1 tier's claim is the YJIT-off cell, with the
+YJIT-on numbers recorded beside it. On the dumps tier YJIT moves
+teptris by -34% to +11% by shape (array_heavy 3.97 -> 2.64 ms,
+scalar_float 9.77 -> 10.05 ms), and tomlib's dump gets 2.4x faster
+under YJIT (28.79 -> 12.12 ms array_heavy).
+
+#### Parse + materialize — Ruby 4.1.0 (YJIT off), best-of-12
+
+| shape | teptris | tomlib 0.7.3 | tomlrb 3.0.0 | teptris vs tomlib | teptris vs tomlrb |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 3.08 ms / 234.4 MB/s | 26.91 ms / 26.8 MB/s | 35.94 ms / 20.1 MB/s | 8.7x | 11.7x |
+| cargo_like | 3.67 ms / 96.6 MB/s | 80.99 ms / 4.4 MB/s | 23.69 ms / 15.0 MB/s | 22.1x | 6.5x |
+| datetime_heavy | 35.10 ms / 30.9 MB/s | 19844.38 ms / 0.1 MB/s | 106.02 ms / 10.2 MB/s | 565.4x | 3.0x |
+| deep_tables | 2.13 ms / 114.1 MB/s | 7.84 ms / 31.0 MB/s | 16.49 ms / 14.7 MB/s | 3.7x | 7.7x |
+| mixed | 4.52 ms / 96.4 MB/s | 19.66 ms / 22.2 MB/s | 43.17 ms / 10.1 MB/s | 4.3x | 9.6x |
+| scalar_float | 14.38 ms / 102.0 MB/s | 28775.04 ms / 0.1 MB/s | 97.36 ms / 15.1 MB/s | 2001.0x | 6.8x |
+| scalar_int | 13.69 ms / 93.2 MB/s | 26329.50 ms / 0.0 MB/s | 71.84 ms / 17.8 MB/s | 1923.3x | 5.2x |
+| scalar_string | 8.31 ms / 156.1 MB/s | 4904.04 ms / 0.3 MB/s | 31.44 ms / 41.3 MB/s | 590.1x | 3.8x |
+| table_heavy | 11.90 ms / 94.4 MB/s | 1220.92 ms / 0.9 MB/s | 89.06 ms / 12.6 MB/s | 102.6x | 7.5x |
+
+#### Dumps — Ruby 4.1.0 (YJIT off), best-of-40
+
+| shape | teptris TOML.dump | tomlib 0.7.3 | teptris dump_json_natural | yeptris JSON.dump | teptris vs tomlib |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 3.97 ms | 28.79 ms | 4.05 ms | 1.42 ms | 7.3x |
+| cargo_like | 1.67 ms | 21.71 ms | 1.77 ms | 0.69 ms | 13.0x |
+| datetime_heavy | 7.56 ms | 29.11 ms | 7.94 ms | 6.15 ms | 3.9x |
+| deep_tables | 1.02 ms | 11.83 ms | 1.04 ms | 0.42 ms | 11.6x |
+| mixed | 2.94 ms | 28.48 ms | 3.01 ms | 2.10 ms | 9.7x |
+| scalar_float | 9.77 ms | 66.59 ms | 10.43 ms | 5.09 ms | 6.8x |
+| scalar_int | 6.76 ms | 36.16 ms | 6.98 ms | 3.09 ms | 5.3x |
+| scalar_string | 3.37 ms | 24.94 ms | 3.90 ms | 1.61 ms | 7.4x |
+| table_heavy | 6.79 ms | 68.56 ms | 7.42 ms | 2.75 ms | 10.1x |
+
+#### Native roundtrip — Ruby 4.1.0 (YJIT off), best-of-5
+
+| shape | teptris native (load_doc/dump_doc) | tomlib dict roundtrip | teptris vs tomlib |
+| --- | --- | --- | --- |
+| array_heavy | 5.44 ms / 132.5 MB/s | 57.43 ms / 12.6 MB/s | 10.6x |
+| cargo_like | 2.06 ms / 171.8 MB/s | 106.91 ms / 3.3 MB/s | 51.9x |
+| datetime_heavy | 4.36 ms / 248.5 MB/s | 21024.49 ms / 0.1 MB/s | 4822.1x |
+| deep_tables | 1.25 ms / 194.7 MB/s | 20.14 ms / 12.1 MB/s | 16.1x |
+| mixed | 2.97 ms / 147.0 MB/s | 49.25 ms / 8.9 MB/s | 16.6x |
+| scalar_float | 11.05 ms / 132.7 MB/s | 30332.91 ms / 0.0 MB/s | 2745.1x |
+| scalar_int | 6.44 ms / 198.2 MB/s | 22718.04 ms / 0.1 MB/s | 3527.6x |
+| scalar_string | 4.37 ms / 297.0 MB/s | 4356.07 ms / 0.3 MB/s | 996.8x |
+| table_heavy | 6.59 ms / 170.6 MB/s | 1284.38 ms / 0.9 MB/s | 194.9x |
+
+#### Parse + materialize — Ruby 4.1.0 + YJIT, best-of-12
+
+| shape | teptris | tomlib 0.7.3 | tomlrb 3.0.0 | teptris vs tomlib | teptris vs tomlrb |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 3.27 ms / 220.4 MB/s | 26.49 ms / 27.2 MB/s | 32.56 ms / 22.1 MB/s | 8.1x | 10.0x |
+| cargo_like | 4.06 ms / 87.2 MB/s | 92.55 ms / 3.8 MB/s | 17.94 ms / 19.8 MB/s | 22.8x | 4.4x |
+| datetime_heavy | 35.30 ms / 30.7 MB/s | 15266.18 ms / 0.1 MB/s | 67.06 ms / 16.2 MB/s | 432.5x | 1.9x |
+| deep_tables | 2.22 ms / 109.3 MB/s | 7.41 ms / 32.8 MB/s | 12.14 ms / 20.0 MB/s | 3.3x | 5.5x |
+| mixed | 5.11 ms / 85.2 MB/s | 19.96 ms / 21.8 MB/s | 28.26 ms / 15.4 MB/s | 3.9x | 5.5x |
+| scalar_float | 15.71 ms / 93.4 MB/s | 22025.88 ms / 0.1 MB/s | 89.72 ms / 16.3 MB/s | 1402.0x | 5.7x |
+| scalar_int | 14.40 ms / 88.6 MB/s | 17203.57 ms / 0.1 MB/s | 57.11 ms / 22.3 MB/s | 1194.7x | 4.0x |
+| scalar_string | 8.98 ms / 144.6 MB/s | 4004.93 ms / 0.3 MB/s | 25.09 ms / 51.7 MB/s | 446.0x | 2.8x |
+| table_heavy | 13.01 ms / 86.4 MB/s | 1099.68 ms / 1.0 MB/s | 65.31 ms / 17.2 MB/s | 84.5x | 5.0x |
+
+#### Dumps — Ruby 4.1.0 + YJIT, best-of-40
+
+| shape | teptris TOML.dump | tomlib 0.7.3 | teptris dump_json_natural | yeptris JSON.dump | teptris vs tomlib |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 2.64 ms | 12.12 ms | 4.92 ms | 1.40 ms | 4.6x |
+| cargo_like | 1.60 ms | 11.80 ms | 1.75 ms | 0.70 ms | 7.4x |
+| datetime_heavy | 8.02 ms | 17.42 ms | 8.16 ms | 6.57 ms | 2.2x |
+| deep_tables | 0.98 ms | 6.70 ms | 1.02 ms | 0.43 ms | 6.8x |
+| mixed | 2.79 ms | 16.81 ms | 2.91 ms | 1.98 ms | 6.0x |
+| scalar_float | 10.05 ms | 48.57 ms | 10.62 ms | 5.28 ms | 4.8x |
+| scalar_int | 6.39 ms | 15.78 ms | 6.76 ms | 2.97 ms | 2.5x |
+| scalar_string | 3.73 ms | 17.19 ms | 4.24 ms | 1.65 ms | 4.6x |
+| table_heavy | 6.76 ms | 36.15 ms | 7.24 ms | 3.06 ms | 5.3x |
+
+#### Native roundtrip — Ruby 4.1.0 + YJIT, best-of-5
+
+| shape | teptris native (load_doc/dump_doc) | tomlib dict roundtrip | teptris vs tomlib |
+| --- | --- | --- | --- |
+| array_heavy | 5.97 ms / 120.8 MB/s | 39.66 ms / 18.2 MB/s | 6.6x |
+| cargo_like | 1.80 ms / 196.9 MB/s | 105.36 ms / 3.4 MB/s | 58.5x |
+| datetime_heavy | 4.08 ms / 265.6 MB/s | 15983.44 ms / 0.1 MB/s | 3917.5x |
+| deep_tables | 1.21 ms / 201.1 MB/s | 14.13 ms / 17.2 MB/s | 11.7x |
+| mixed | 2.56 ms / 170.0 MB/s | 37.05 ms / 11.8 MB/s | 14.5x |
+| scalar_float | 10.25 ms / 143.2 MB/s | 25603.99 ms / 0.1 MB/s | 2498.0x |
+| scalar_int | 9.39 ms / 135.9 MB/s | 19695.22 ms / 0.1 MB/s | 2097.5x |
+| scalar_string | 6.83 ms / 190.1 MB/s | 3845.69 ms / 0.3 MB/s | 563.1x |
+| table_heavy | 10.24 ms / 109.8 MB/s | 1147.36 ms / 1.0 MB/s | 112.0x |
+
+#### Parse + materialize — Ruby 3.3.14 (same run), best-of-12
+
+| shape | teptris | tomlib 0.7.3 | tomlrb 3.0.0 | teptris vs tomlib | teptris vs tomlrb |
+| --- | --- | --- | --- | --- | --- |
+| array_heavy | 3.60 ms / 200.2 MB/s | 26.06 ms / 27.7 MB/s | 43.93 ms / 16.4 MB/s | 7.2x | 12.2x |
+| cargo_like | 4.36 ms / 81.4 MB/s | 91.95 ms / 3.9 MB/s | 24.41 ms / 14.5 MB/s | 21.1x | 5.6x |
+| datetime_heavy | 36.77 ms / 29.5 MB/s | 15512.53 ms / 0.1 MB/s | 126.64 ms / 8.6 MB/s | 421.9x | 3.4x |
+| deep_tables | 2.64 ms / 92.1 MB/s | 8.41 ms / 28.9 MB/s | 20.78 ms / 11.7 MB/s | 3.2x | 7.9x |
+| mixed | 5.22 ms / 83.5 MB/s | 20.85 ms / 20.9 MB/s | 52.82 ms / 8.3 MB/s | 4.0x | 10.1x |
+| scalar_float | 17.37 ms / 84.4 MB/s | 22580.79 ms / 0.1 MB/s | 124.71 ms / 11.8 MB/s | 1300.0x | 7.2x |
+| scalar_int | 17.37 ms / 73.5 MB/s | 17261.01 ms / 0.1 MB/s | 81.52 ms / 15.7 MB/s | 993.7x | 4.7x |
+| scalar_string | 11.15 ms / 116.4 MB/s | 3905.53 ms / 0.3 MB/s | 36.01 ms / 36.1 MB/s | 350.3x | 3.2x |
+| table_heavy | 12.59 ms / 89.2 MB/s | 1078.05 ms / 1.0 MB/s | 95.63 ms / 11.7 MB/s | 85.6x | 7.6x |
