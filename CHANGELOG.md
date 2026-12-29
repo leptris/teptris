@@ -6,35 +6,7 @@ as they land on main.
 
 ## [Unreleased]
 
-## [0.3.40] - 2026-12-27
-
 ### Added
-- Strict TOML 1.0 mode: `teptris_options.flags = TEPTRIS_OPT_STRICT_TOML_1_0`
-  rejects the constructs TOML 1.1 legalized (`\e`, `\xNN`, optional
-  seconds, inline-table newlines/comments/trailing comma) with the
-  usual line/column/span error, so an accepted document is portable to a
-  1.0-only parser; `flags == 0` keeps the default grammar byte-identical
-  (the flag takes the options struct's first reserved word — same layout).
-  CLI `--strict-toml-1-0` on every parse command;
-  `TOML_VERSION=1.0 TOML_STRICT_1_0=1 scripts/toml-test-run.sh` reads
-  717/0 (issue #248).
-- Source-map spans (issue #250): `teptris_document_sourcemap(doc)`
-  returns byte-exact statement spans over the parse input — one entry
-  per key/value line, `[table]` / `[[array-of-tables]]` header, and
-  comment (full-line or trailing) in source order, with the 1-based
-  line/column, the input-backed key text, and the key and value byte
-  spans; `teptris_sourcemap_find(m, "owner.name", ...)` resolves a
-  dotted path to its statement under the edit API's path rules. Built
-  on demand from the document's source — the parse path is untouched.
-- Multi-error diagnostics (issue #249):
-  `teptris_parse_diagnostics(data, len, opts, &diags)` runs the parse
-  with statement-level recovery and returns every confirmed error in
-  source order (one diagnostic per broken statement; semantic errors
-  collected too); `teptris_diagnostics_count` / `_at` / `_free` read
-  and release the list. Returns `TEPTRIS_OK` iff the list is empty; the
-  first diagnostic is exactly `teptris_parse`'s error. The default
-  parse path is untouched. New fuzz harness `fuzz_parse_diagnostics`
-  asserts the agreement invariant in the nightly lane.
 - The concrete syntax tree path (issue #252): parse -> edit -> emit
   with every untouched byte kept. `teptris_options.flags =
   TEPTRIS_OPT_CST` attaches the CST at parse (one scan of the input;
@@ -65,6 +37,35 @@ as they land on main.
   mutator accept/reject, spliced output parses + is idempotent, source
   map walk) rides the nightly lane. Bindings: follow-up.
 
+## [0.3.40] - 2026-12-27
+
+### Added
+- Strict TOML 1.0 mode: `teptris_options.flags = TEPTRIS_OPT_STRICT_TOML_1_0`
+  rejects the constructs TOML 1.1 legalized (`\e`, `\xNN`, optional
+  seconds, inline-table newlines/comments/trailing comma) with the
+  usual line/column/span error, so an accepted document is portable to a
+  1.0-only parser; `flags == 0` keeps the default grammar byte-identical
+  (the flag takes the options struct's first reserved word — same layout).
+  CLI `--strict-toml-1-0` on every parse command;
+  `TOML_VERSION=1.0 TOML_STRICT_1_0=1 scripts/toml-test-run.sh` reads
+  717/0 (issue #248).
+- Source-map spans (issue #250): `teptris_document_sourcemap(doc)`
+  returns byte-exact statement spans over the parse input — one entry
+  per key/value line, `[table]` / `[[array-of-tables]]` header, and
+  comment (full-line or trailing) in source order, with the 1-based
+  line/column, the input-backed key text, and the key and value byte
+  spans; `teptris_sourcemap_find(m, "owner.name", ...)` resolves a
+  dotted path to its statement under the edit API's path rules. Built
+  on demand from the document's source — the parse path is untouched.
+- Multi-error diagnostics (issue #249):
+  `teptris_parse_diagnostics(data, len, opts, &diags)` runs the parse
+  with statement-level recovery and returns every confirmed error in
+  source order (one diagnostic per broken statement; semantic errors
+  collected too); `teptris_diagnostics_count` / `_at` / `_free` read
+  and release the list. Returns `TEPTRIS_OK` iff the list is empty; the
+  first diagnostic is exactly `teptris_parse`'s error. The default
+  parse path is untouched. New fuzz harness `fuzz_parse_diagnostics`
+  asserts the agreement invariant in the nightly lane.
 ## [0.3.39] - 2026-12-21
 
 ### Added
