@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.41] - 2026-12-29
+
 ### Added
 - The concrete syntax tree path (issue #252): parse -> edit -> emit
   with every untouched byte kept. `teptris_options.flags =
