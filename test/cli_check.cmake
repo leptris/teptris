@@ -129,6 +129,16 @@ elseif(CASE STREQUAL "diagnostics_query")
         message(FATAL_ERROR "diagnostics valid: rc=${RC} out=${OUT}")
     endif()
     file(WRITE "${CMAKE_BINARY_DIR}/cli_diag_bad.toml" "a = 1\nb =\nc = 2\n")
+    # the JSON byte offsets depend on the line ending file(WRITE) produced
+    # (CRLF on Windows), so derive the expected offset from the raw file
+    # bytes (HEX avoids CMake's newline normalization): the error sits
+    # right after "b ="
+    file(READ "${CMAKE_BINARY_DIR}/cli_diag_bad.toml" DIAG_HEX HEX)
+    string(FIND "${DIAG_HEX}" "62203d" DIAG_HEX_POS)
+    if(DIAG_HEX_POS EQUAL -1)
+        message(FATAL_ERROR "diagnostics fixture mismatch: ${DIAG_HEX}")
+    endif()
+    math(EXPR DIAG_OFF "${DIAG_HEX_POS} / 2 + 3")
     execute_process(COMMAND "${CLI}" diagnostics
                             "${CMAKE_BINARY_DIR}/cli_diag_bad.toml"
                     OUTPUT_VARIABLE OUT RESULT_VARIABLE RC
@@ -141,7 +151,7 @@ elseif(CASE STREQUAL "diagnostics_query")
                     OUTPUT_VARIABLE OUT RESULT_VARIABLE RC
                     OUTPUT_STRIP_TRAILING_WHITESPACE)
     if(NOT RC EQUAL 1 OR NOT OUT MATCHES
-       "\"status\":2,\"line\":2,\"column\":4,\"message\":\"expected value\",\"start\":9,\"end\":9")
+       "\"status\":2,\"line\":2,\"column\":4,\"message\":\"expected value\",\"start\":${DIAG_OFF},\"end\":${DIAG_OFF}")
         message(FATAL_ERROR "diagnostics json: rc=${RC} out=${OUT}")
     endif()
     file(WRITE "${CMAKE_BINARY_DIR}/cli_diag_11.toml" "t = 07:32\n")
