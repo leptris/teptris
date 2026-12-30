@@ -29,6 +29,15 @@ as they land on main.
   `fuzz_cst` harness drives all three entrypoints with arbitrary path
   bytes. Bindings: follow-up.
 
+### Fixed
+- Undefined behaviour under `-fsanitize=undefined` (issues #264, #266):
+  `teptris_sourcemap_find` computed `NULL + 0` on the empty key of a
+  malformed key/value line in a failed-parse document's source map
+  (now a valid empty slice), and the JSON Schema `contentEncoding:
+  base64` decoder left-shifted a signed `int` accumulator past bit 31
+  on payloads longer than 8 base64 digits (now a bounded unsigned
+  accumulator; decoded bytes unchanged).
+
 ## [0.3.41] - 2026-12-29
 
 ### Added

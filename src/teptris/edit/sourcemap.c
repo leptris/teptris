@@ -124,7 +124,10 @@ teptris_status teptris_sourcemap_find(const teptris_sourcemap *m,
         if (e->pub.kind != TEPTRIS_SPAN_KEYVALUE) {
             continue;
         }
-        const char *kt = e->pub.key;
+        /* a malformed keyvalue line from a failed parse can carry
+         * key == NULL with key_len 0: hand the matcher a valid empty
+         * slice instead of computing NULL + 0 (ubsan, issue #264) */
+        const char *kt = e->pub.key != NULL ? e->pub.key : "";
         const char *kend = kt + e->pub.key_len;
         const char *after = NULL;
         if (e->sec_len == 0) {
