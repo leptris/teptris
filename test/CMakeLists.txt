@@ -55,7 +55,7 @@ gtest_discover_tests(test_unit DISCOVERY_TIMEOUT 60)
 # these ctest cases assert exit codes and output shapes without a
 # shell (cmake -P script mode runs on every platform).
 if(TARGET teptris_cli)
-    foreach(case version to_json_natural to_json_conformance natural_rejects_on_format validate_schema_ok validate_schema_invalid validate_schema_bad set_preserves_formatting set_string_and_missing)
+    foreach(case version to_json_natural to_json_conformance natural_rejects_on_format validate_schema_ok validate_schema_invalid validate_schema_bad set_preserves_formatting set_string_and_missing get_query diagnostics_query sourcemap_query remove_table_query rename_key_query)
         add_test(NAME cli_${case}
                  COMMAND ${CMAKE_COMMAND}
                          -DCLI=$<TARGET_FILE:teptris_cli>
