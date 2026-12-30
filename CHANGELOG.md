@@ -6,6 +6,29 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- Engine path lookup and node statement spans (issue #259):
+  `teptris_document_lookup(doc, path, len, &node)` resolves a key path
+  from the document root and `teptris_node_lookup(node, path, len,
+  &node)` from any table or array node, under one engine-owned path
+  grammar shared by every binding: dotted bare, basic-string (escapes
+  decoded) and literal-string key components with 0-based decimal
+  indices applied to arrays and arrays of tables (`items.0.sku`),
+  whitespace around components and dots ignored, an empty path
+  addressing the starting node. `TEPTRIS_ERR_ARG` on NULL arguments, a
+  malformed path or a non-container starting node;
+  `TEPTRIS_ERR_STATE` when the path does not resolve.
+  `teptris_document_node_span(doc, node, &start, &end)` returns the
+  source span of the statement that directly defines a node — a
+  key/value value's `[value_start, value_end)` bytes or a `[table]` /
+  `[[array-of-tables]]` header's statement bytes — and
+  `TEPTRIS_ERR_STATE` for nodes with no statement of their own (root,
+  implicit/dotted tables, array elements, inline members) or a
+  source-less document; the CST is built lazily when the parse did not
+  attach one. Tests: `test/unit/test_lookup.cpp` (12 cases); the
+  `fuzz_cst` harness drives all three entrypoints with arbitrary path
+  bytes. Bindings: follow-up.
+
 ## [0.3.41] - 2026-12-29
 
 ### Added
