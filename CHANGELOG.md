@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.42] - 2026-12-30
+
 ### Added
 - Engine path lookup and node statement spans (issue #259):
   `teptris_document_lookup(doc, path, len, &node)` resolves a key path
