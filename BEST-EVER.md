@@ -34,6 +34,25 @@ rechecked on 4.1.0: the pool completes now (the 3.4 hang is gone) but
 stays 1.49× slower than sequential — sequential per-doc loading
 remains the batch verdict ([LEDGER](benchmarks/LEDGER.md)).
 
+**Engine 0.3.41-0.3.42 (2026-12-29/30) and the 0.3.42.0 / 0.4.9 /
+0.3.51 binding wave:** the editor, diagnostic and query faces land on
+every surface — the statement source map (`teptris_document_sourcemap`
+/ `teptris_sourcemap_find`), the multi-error recovery pass
+(`teptris_parse_diagnostics`), the CST format-preserving edit set
+(`teptris_node_set_value` / `table_set_value` / `table_remove` /
+`array_append` / `table_rename_key`, `teptris_document_table_remove`,
+`teptris_document_emit_preserving`), engine path lookup
+(`teptris_document_lookup` / `teptris_node_lookup` /
+`teptris_document_node_span`, one TOML path grammar with array
+indices) and the CLI query surface (`teptris get` / `diagnostics` /
+`sourcemap` / `remove-table` / `rename-key`). Every binding exposes
+the same faces (`Doc#get` / `Doc.get` / `Document::get` / `doc.get`,
+source map, diagnostics, CST edits); the JS surface adds the exact
+numeric model (`loads`/`dump` `exact` option: BigInt integers,
+float-preserving round trip). Two UBSan findings were fixed (the
+source-map empty-key slice and the base64 decoder accumulator shift);
+the unit suite and `fuzz_cst` driver run UBSan-clean.
+
 **Schema completeness (2026-11-12):** the unified-suite adoption
 closed at **1789/1789 — zero divergences** on the entire official
 JSON Schema test suite (draft-agnostic model, assertion-stance
@@ -70,9 +89,11 @@ not best.**
 
 ## The ledger — current honest standing
 
-Last refreshed: 2026-12-29 (engine v0.3.40 family; the Ruby columns
-carry the 2026-12-28 Ruby 4.1.0 tier run; the measured cells keep
-their original date + host — new capability cells carry theirs).
+Last refreshed: 2026-12-30 (engine v0.3.42 family; the Ruby/Python/
+Rust/TS columns carry the 0.3.42 wave — ruby/py 0.3.42.0, rs 0.4.9,
+ts 0.3.51; the Ruby columns keep the 2026-12-28 Ruby 4.1.0 tier run;
+the measured speed cells keep their original date + host — new
+capability cells carry theirs).
 
 | dimension | C engine | Ruby | Python | Rust | JS/TS |
 | --- | --- | --- | --- | --- | --- |
@@ -80,10 +101,10 @@ their original date + host — new capability cells carry theirs).
 | differential vs references | **CLOSED** — the nightly differential lane (vs tomllib, `scripts/differential.py`) runs over the fuzz corpus; zero divergences (latest green run 2026-10-31) | rides the engine lane | rides the engine lane | rides the engine lane | rides the engine lane |
 | speed: parse | **best** — 4.1–9.8× the best C/C++ competitor, every shape (379–547 MB/s, run 7: 2026-12-15, M1 Max, min-of-10, pins toml11 v4.4.0 / tomlplusplus v3.5.1); the reproducible container X2 run at engine 0.3.38 (2026-12-16, ubuntu-24.04 x86_64) reads 303.8–838.0 MB/s, 2.8–6.2× | **best** — 9/9, 3.3–11.2× tomlrb, 3.3–1,393× tomlib (2026-12-16 CI run, ubuntu-26.04, Ruby 3.3.14, best-of-12); Ruby 4.1.0 (2026-12-28 CI run, ubuntu-26.04, tomlib 0.7.3 / tomlrb 3.0.0, best-of-12): 9/9, 3.0–11.7× tomlrb, 3.7–2,001× tomlib — the 4.1 + YJIT cell reads 0.6–13% slower than YJIT off (recorded in LEDGER) | **best** — 9/9, 1.8–4.6× rtoml, 18–32× tomllib, 94–5,092× tomlkit (2026-12-16 CI run, ubuntu-26.04, Python 3.12.16, best-of-12) | **best** — 9/9, 2.2–10.9× toml 1.2.3 (2026-12-16 CI run, ubuntu-26.04, best-of-20); roundtrip 9/9, 3.0–13.8× (3.0–7.6× vs toml_edit 0.25). Descriptor plan-tier vs the 1.2.3 serde-derive path (415 KB struct-shaped doc, best-of-20): parse floor 4.86×, borrowed walk 2.1× ahead (1.74 vs 3.71 ms), full-schema walk 1.26×, partial (2/8 fields) 2.88×. The serde-derive cells from 0.1.6 are retired — serde was REMOVED from teptris-rs by owner ruling 2026-12-13 (see Phase 4 item 10); serde users use yeptris | **best** — loads 9/9 vs smol-toml (1.7–3.6×); @iarna beaten everywhere it runs (3.6–6.6× on 7 shapes — rejects array-heavy and mixed loads); @ltd/j-toml 3.5–19.3× on 8 shapes (rejects mixed) (2026-12-16 CI run, ubuntu-26.04, Node 22.23.5, best-of-20) |
 | speed: emit | **best** — 3.0–5.9× tomlplusplus v3.5.1, 11–89× toml11 v4.4.0, every shape (281–906 MB/s, run 7: 2026-12-15, M1 Max, min-of-10) + the streaming writer API (v0.3.5); the 0.3.38 writer round adds a +0.5–62.5% emit A/B (run 8: 2026-12-16, CI ubuntu-latest; scalar_string +62.5%, array_heavy +9.2%, cargo_like +7.7%, deep_tables +6.3%) | **best** — 9/9 vs Tomlib.dump 6.5–14.8× (tomlrb has no serializer; 2026-12-16 CI, best-of-40); native-doc roundtrip 9/9, 10.9–3,638× tomlib (best-of-5); Ruby 4.1.0 (2026-12-28 CI run): 9/9, 3.9–13.0× tomlib (YJIT both sides 2.2–7.4×), native roundtrip 9/9 at 10.6–4,822× | **best** — 9/9 vs rtoml at 1.37–3.86× (2026-12-16 CI run, best-of-40; engine 0.3.38 + the one-reserve dumps encoder), 11–32× tomli-w, 17–105× tomlkit; native-doc dumps_doc roundtrip 9/9 at 3.0–14.0× | **best** — 9/9 wins vs toml 1.2.3, 1.7–20.7× (2026-12-16 CI run, ubuntu-26.04, best-of-20, after the fused-writer dump + engine 0.3.38 writer round; previously 5 wins + 1 parity + 3 losses); roundtrip 9/9, 3.0–13.8×; serde to_string cell retired (owner ruling 2026-12-13) | **best** — 9/9 dumps vs smol-toml (1.03–2.4×; scalar_string 1.03×, scalar_float 1.06×, array_heavy 1.12× the closest); @iarna 3.2–5.0× on 8 shapes (rejects array-heavy dumps); @ltd/j-toml 1.2–51.9× on 9 (2026-12-16 CI run, best-of-20; native-doc roundtrip 9/9, 4.3–17.4× smol parse+stringify, best-of-40) |
-| memory safety | **5 fuzz harnesses** (parse, parse_batch, plan, dump, edit), ASan/UBSan/TSan lanes, depth caps, stderr-silence test; the nightly found + killed a real one-byte overread in v0.3.14 (datetime HH:MM at EOF, heap-exact regression) | inherits engine | inherits engine | inherits engine | inherits engine (wasm build warning-gated) |
-| ergonomics | stable C ABI, opaque handles, **format-preserving edit (v3)**: `teptris_edit_scalar` rewrites one value's bytes; comments/formatting/CRLF survive; multiline + inline targets splice parse-verified. **Schema validation (2026-11-05, SOTA-complete)**: JSON Schema 2020-12 practical subset compiled once/validated many, four documented TOML/JSON policies, ReDoS-immune patterns, **official-suite conformance 1013/1013 (draft 2020-12 gate, pin 245a45a) + 1173/1173 through tombi's own Definition A harness — zero misses, zero schema rejections**, dialect-gated format/content (spec-exact annotation under a declared draft, assertion in the practical no-dialect default), measured faster than tombi on every CLI API (parse 17.7x, format 30.8x, schema validate 38.2x, schema compile 3.4x — [LEDGER](benchmarks/LEDGER.md)), Unicode property escapes in patterns, a schema-side bench tier, full unevaluated*/$dynamic* annotation semantics, 23 enforced formats incl. tombi's TOML-native pair, strict superset of taplo and tombi's enforced surface ([SCHEMAS.md](SCHEMAS.md)). **Emit string style (2026-12-21)**: `teptris_emit_options.string_style` — `TEPTRIS_STRING_STYLE_BASIC` emits basic double-quoted values and quoted keys with Ruby toml-rb escaping, `LITERAL` default byte-identical (teptris-rs#100) | tomlib-shaped + Descriptor + `TOML.edit` + `ParseError#span` (E5) | tomllib-shaped + Descriptor + `teptris.edit` | value model + Descriptor crate + `edit_scalar` + borrowed AoT reads at full-schema parity + `dump_with`/`EmitOptions` (`StringStyle::Basic` = toml-rb quoting, 2026-12-21) | ES module + .d.ts + Descriptor + `edit()` + `TeptrisError.span` (E5); dumps byte-canonical with py |
-| packaging | pkg-config/cmake, 18 CI jobs across three workflows (ci 9 / bench 6 / fuzz 3) | fat gems (Ruby 3.3–4.1 per-minor exts; the 4.1 gnu/darwin exts compiled by 4.1.0 final), every platform, OIDC | 50 wheels + sdist (semalume platform matrix: macOS universal2, manylinux2014 incl. i686, win32/amd64/arm64), PGO | crates.io TP | npm TP, wasm, provenance |
-| truthfulness | v0.3.40 anchor | 0.3.40.0 = engine 0.3.40 (strict TOML 1.0, source-map spans, multi-error diagnostics); Ruby 4.1.0 tier measured 2026-12-28 — YJIT off / on ([LEDGER](benchmarks/LEDGER.md)) | 0.3.40.1 = engine 0.3.40 | 0.4.7 = engine 0.3.40 (pin in the same commit) | 0.3.48 (compressed {major.minor}.{iteration} law — the iteration moves without the engine when a release is binding-only) |
+| memory safety | **8 fuzz harnesses** (parse, parse_batch, parse_diagnostics, cst, dump, edit, plan, schema), ASan/UBSan/TSan lanes, depth caps, stderr-silence test; the nightly found + killed a real one-byte overread in v0.3.14 (datetime HH:MM at EOF, heap-exact regression) | inherits engine | inherits engine | inherits engine | inherits engine (wasm build warning-gated) |
+| ergonomics | stable C ABI, opaque handles, **format-preserving edit (v3)**: `teptris_edit_scalar` rewrites one value's bytes; comments/formatting/CRLF survive; multiline + inline targets splice parse-verified. **Schema validation (2026-11-05, SOTA-complete)**: JSON Schema 2020-12 practical subset compiled once/validated many, four documented TOML/JSON policies, ReDoS-immune patterns, **official-suite conformance 1013/1013 (draft 2020-12 gate, pin 245a45a) + 1173/1173 through tombi's own Definition A harness — zero misses, zero schema rejections**, dialect-gated format/content (spec-exact annotation under a declared draft, assertion in the practical no-dialect default), measured faster than tombi on every CLI API (parse 17.7x, format 30.8x, schema validate 38.2x, schema compile 3.4x — [LEDGER](benchmarks/LEDGER.md)), Unicode property escapes in patterns, a schema-side bench tier, full unevaluated*/$dynamic* annotation semantics, 23 enforced formats incl. tombi's TOML-native pair, strict superset of taplo and tombi's enforced surface ([SCHEMAS.md](SCHEMAS.md)). **Emit string style (2026-12-21)**: `teptris_emit_options.string_style` — `TEPTRIS_STRING_STYLE_BASIC` emits basic double-quoted values and quoted keys with Ruby toml-rb escaping, `LITERAL` default byte-identical (teptris-rs#100). **Edit / diagnostic / query faces (0.3.41-0.3.42)**: statement source map (`teptris_document_sourcemap` / `teptris_sourcemap_find`), multi-error diagnostics (`teptris_parse_diagnostics`), CST format-preserving mutations (`teptris_node_set_value` / `table_set_value` / `table_remove` / `array_append` / `table_rename_key`, `teptris_document_table_remove`, `teptris_document_emit_preserving`) and engine path lookup (`teptris_document_lookup` / `teptris_node_lookup` / `teptris_document_node_span`); CLI `get` / `diagnostics` / `sourcemap` / `remove-table` / `rename-key` | tomlib-shaped + Descriptor + `TOML.edit` + `ParseError#span` (E5) + source map / diagnostics / CST edits incl. `rename_key` / `remove_table` + `Doc#get` (0.3.41.0 / 0.3.42.0) | tomllib-shaped + Descriptor + `teptris.edit` + source map / diagnostics / CST edits + `Doc.get` (0.3.41.0 / 0.3.42.0) | value model + Descriptor crate + `edit_scalar` + borrowed AoT reads at full-schema parity + `dump_with`/`EmitOptions` (`StringStyle::Basic` = toml-rb quoting, 2026-12-21) + source map / diagnostics / CST edits (0.4.8) + `Document::get` / `rename_key` / `remove_table` (0.4.9) | ES module + .d.ts + Descriptor + `edit()` + `TeptrisError.span` (E5); dumps byte-canonical with py + source map / diagnostics / CST edits (0.3.49-0.3.50) + exact numeric model `loads`/`dump` `exact` option (0.3.50) + `doc.get` / `renameKey` / `removeTable` / `validate` options (0.3.51) |
+| packaging | pkg-config/cmake, 18 CI jobs across three workflows (ci 9 / bench 6 / fuzz 3) | fat gems (the six unix fat platforms carry Ruby 3.0–4.1 per-minor exts — teptris-ruby#230; Windows ucrt 3.1–4.1; mswin Ruby 4.1 = source gem; the 4.1 exts compiled by 4.1.0 final), every platform, OIDC | 50 wheels + sdist (semalume platform matrix: macOS universal2, manylinux2014 incl. i686, win32/amd64/arm64), PGO | crates.io TP | npm TP, wasm, provenance |
+| truthfulness | v0.3.42 anchor | 0.3.42.0 = engine 0.3.42 (source map, multi-error diagnostics, CST edits + `rename_key`/`remove_table`, `Doc#get`, strict validate); Ruby 4.1.0 tier measured 2026-12-28 — YJIT off / on ([LEDGER](benchmarks/LEDGER.md)) | 0.3.42.0 = engine 0.3.42 | 0.4.9 = engine 0.3.42 (pin in the same commit) | 0.3.51 (engine 0.3.42; exact numeric model landed in 0.3.50 — compressed {major.minor}.{iteration} law, the iteration moves without the engine when a release is binding-only) |
 
 ### The format-preserving edit dimension (2026-11-01)
 
@@ -95,6 +116,24 @@ target, CRLF source, AoT dotted-under-section) run against the
 REGISTRY artifacts of all four runtimes: **8/8 × 4 runtimes, 2026-11-01**.
 This is the inline-preservation lead: competitors reshape the whole
 document on write; teptris edits one value and touches nothing else.
+
+## The CST edit, source-map, diagnostics and lookup faces (0.3.41–0.3.42)
+
+Engine 0.3.41 exposed the statement source map (issue #250),
+multi-error recovery diagnostics (issue #249) and the CST
+format-preserving mutation set (issue #252); engine 0.3.42 added
+engine-owned path lookup (issue #259), key rename + section removal
+(issue #260) and the CLI query surface (issue #261). Every binding
+carries the same faces — Ruby 0.3.41.0/0.3.42.0, Python
+0.3.41.0/0.3.42.0, Rust 0.4.8/0.4.9, TypeScript 0.3.49–0.3.51. The
+path grammar is the engine's (bare, basic-string and literal-string
+components with 0-based decimal indices applied to arrays and arrays
+of tables), so `get(path)`, `span(path)` and the mutators agree
+across runtimes, and `teptris_document_node_span` maps a node back to
+the statement that defines it. The TypeScript surface adds the exact
+numeric model (`loads`/`dump` `exact` option — BigInt integers and a
+float-preserving round trip) lifting its two documented numeric
+floors.
 
 ## The plan to close every gap
 
@@ -268,8 +307,8 @@ offsets into the parse input; append-only, ABI-safe). Engine v0.3.7;
 py TOMLDecodeError.span carries it end-to-end (E5 gate met on the py
 surface); ruby ParseError#span and ts TeptrisError.span follow in the
 0.3.38 wave (2026-12-16) — the error span is exposed on the engine,
-Python, Ruby and TypeScript surfaces. Rust's ParseError keeps
-line/column only.
+Python, Ruby and TypeScript surfaces; Rust's ParseError carries
+`start_offset`/`end_offset` since teptris-rs 0.4.8.
 
 ## What "done" means
 
