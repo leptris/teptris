@@ -194,6 +194,39 @@ void teptris_dom_table_remove(teptris_document *doc, teptris_node *t,
     (void)doc;
 }
 
+void teptris_dom_table_rekey(teptris_node *t, size_t entry_idx,
+                             teptris_view key)
+{
+    if (t == NULL || t->kind != TEPTRIS_TABLE ||
+        entry_idx >= t->as.table.len) {
+        return;
+    }
+    t->as.table.entries[entry_idx].key = key;
+    t->as.table.entries[entry_idx].hash =
+        teptris_dom_key_hash(key.ptr, key.len);
+    if (t->as.table.idx_cap != 0) {
+        memset(t->as.table.index, 0,
+               t->as.table.idx_cap * sizeof(uint32_t));
+        for (size_t i = 0; i < t->as.table.len; i++) {
+            index_insert(t, (uint32_t)i, t->as.table.entries[i].hash);
+        }
+    }
+}
+
+void teptris_dom_array_remove(teptris_node *a, size_t index)
+{
+    if (a == NULL || a->kind != TEPTRIS_ARRAY ||
+        index >= a->as.array.len) {
+        return;
+    }
+    size_t tail = a->as.array.len - index - 1;
+    if (tail > 0) {
+        memmove(&a->as.array.items[index], &a->as.array.items[index + 1],
+                tail * sizeof(teptris_node *));
+    }
+    a->as.array.len--;
+}
+
 teptris_status teptris_dom_array_push(teptris_document *doc, teptris_node *a,
                                       teptris_node *value)
 {

@@ -98,6 +98,10 @@ teptris_status teptris_datetime_from_str(const char *s, size_t len,
  * and comments. Both validate comment contents. */
 teptris_status tep_skip_ws(teptris_parser *ps);
 teptris_status tep_skip_ws_nl(teptris_parser *ps);
+/* True when data[0,len) is valid UTF-8 (the parser's input pre-scan,
+ * shared with the mutators that validate caller-supplied key names). */
+bool tep_utf8_valid(const char *data, size_t len);
+
 /* True at cursor when at '\n', "\r\n" or EOF. */
 bool tep_at_eol(const teptris_parser *ps);
 /* Consume ws, optional comment, and the EOL; error when trailing bytes. */

@@ -151,4 +151,13 @@ teptris_status teptris_dom_array_push(teptris_document *doc, teptris_node *array
 void teptris_dom_table_remove(teptris_document *doc, teptris_node *table,
                               size_t entry_idx);
 
+/* Replace entry `entry_idx`'s key in place (the hash and probe index
+ * are rebuilt). */
+void teptris_dom_table_rekey(teptris_node *table, size_t entry_idx,
+                             teptris_view key);
+
+/* Remove element `index` from an array, keeping order. The detached
+ * node stays alive in the arena. */
+void teptris_dom_array_remove(teptris_node *array, size_t index);
+
 #endif /* TEPTRIS_DOM_H */

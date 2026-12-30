@@ -22,6 +22,10 @@ typedef struct teptris_cst_stmt {
     size_t value_end;
     size_t key_start; /* [key_start, key_end): key text */
     size_t key_end;
+    size_t last_key_start; /* KEYVALUE: start of the last key component
+                            * within [key_start, key_end) */
+    teptris_view key_name; /* KEYVALUE: the source's decoded last key
+                            * component (input- or arena-backed) */
     size_t prefix_end;         /* dotted key: just past the last separator (ws
                                 * included) — the prefix fresh keys repeat;
                                 * 0 for a bare key */

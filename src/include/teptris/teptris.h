@@ -255,6 +255,76 @@ TEPTRIS_API teptris_status teptris_node_array_append(teptris_document *doc,
                                          const teptris_node *array,
                                          const char *text, size_t len);
 
+/* Rename a key in `table` (issue #260), keeping its value and the
+ * line's other bytes. `key` and `new_key` are decoded key names (the
+ * byte name, not its TOML spelling; the same contract as
+ * teptris_node_table_remove's `key`). `new_key` must be a non-empty,
+ * valid UTF-8 name without control bytes other than tab
+ * (TEPTRIS_ERR_ARG otherwise); renaming a key to its own decoded name
+ * is TEPTRIS_ERR_OK and changes nothing.
+ *
+ * The DOM entry's key, hash and probe index are updated, so
+ * teptris_document_emit shows the new name; when the document has
+ * source, the defining statement's key is edited in place:
+ *   - a `key = value` line has its key text replaced with the
+ *     canonical TOML spelling of new_key (bare when possible, quoted
+ *     otherwise; spacing before '=', the value bytes and any trailing
+ *     comment are kept);
+ *   - a dotted key line (`a.b = 1`) has only its last component
+ *     replaced;
+ *   - a member of an inline table, and a fresh key inserted by
+ *     teptris_node_table_set_value, has no key token of its own: the
+ *     inline table re-emits wholesale (canonical), and a fresh key is
+ *     emitted under the new name;
+ *   - a quoted key whose decoded name is unchanged keeps its original
+ *     spelling.
+ * The source is left untouched when the document has no source (built
+ * through the builder); the canonical emit still reflects the rename.
+ *
+ * Errors: TEPTRIS_ERR_ARG on NULL arguments, a non-table `table`, an
+ * invalid new_key, a `key` whose value is a section (a non-inline table
+ * or an array of tables: structure, not a key), or a new_key that
+ * collides with an existing key of the same table;
+ * TEPTRIS_ERR_STATE on an absent `key`, a table that does not belong
+ * to `doc`, or a document that failed to parse; TEPTRIS_ERR_ALLOC on
+ * allocation failure. A rejected rename leaves the document untouched. */
+TEPTRIS_API teptris_status teptris_node_table_rename_key(
+    teptris_document *doc, const teptris_node *table, const char *key,
+    size_t key_len, const char *new_key, size_t new_key_len);
+
+/* Remove a section table (`[t]`) or an array-of-tables element
+ * (`[[t]]`) and its whole subtree (issue #260), format-preserving. An
+ * array-of-tables array node is accepted too and removes the whole
+ * `[[t]]` section (every element).
+ *   - the DOM entry is removed from its parent table (an
+ *     array-of-tables element is removed from its array; an element
+ *     that empties the array also removes the array's entry, since a
+ *     zero-element [[section]] has no TOML spelling);
+ *   - in a document with source, every header statement and every
+ *     key/value statement of the table's region and of its descendant
+ *     section regions (sub-tables, array-of-tables elements) is dropped
+ *     from teptris_document_emit_preserving's output over the
+ *     statement's whole line extent (trailing comments included);
+ *     standalone comment lines and blank lines between statements stay,
+ *     as with teptris_node_table_remove;
+ *   - empty implicit ancestor tables created only by the removed header
+ *     path are pruned with it, so the canonical emit and the preserving
+ *     emit's parse agree;
+ *   - the canonical teptris_document_emit shows the updated DOM.
+ * A source-less document (built through the builder) is updated in the
+ * DOM only; its preserving emit is already TEPTRIS_ERR_STATE.
+ *
+ * Errors: TEPTRIS_ERR_ARG on NULL arguments, a non-table node (other
+ * than an array-of-tables array), the root, an inline table, or a
+ * table that is not an explicit section (an implicit parent or a
+ * dotted-key intermediate: no header to remove); TEPTRIS_ERR_STATE on
+ * a node that does not belong to `doc` (including one already removed:
+ * removal is not idempotent) or a document that failed to parse;
+ * TEPTRIS_ERR_ALLOC on allocation failure. A rejected removal leaves
+ * the document untouched. */
+TEPTRIS_API teptris_status teptris_document_table_remove(
+    teptris_document *doc, const teptris_node *table);
+
 /* Emit the document over its own source bytes: every statement a
  * mutator did not touch is written back byte-for-byte — comments,
  * blank lines, indentation, spacing around '=', trailing comments and
