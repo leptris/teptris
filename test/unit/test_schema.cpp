@@ -995,6 +995,24 @@ TEST(SchemaTuple, AdditionalItemsWithoutTuple)
     EXPECT_FALSE(valid(s.sch, "t = [1, 'x']\n"));
 }
 
+TEST(SchemaContent, LongBase64DecodesWithoutOverflow)
+{
+    /* a payload longer than 8 base64 digits shifts past bit 31 in the
+     * accumulator — the decode must stay bounded (ubsan, issue #266)
+     * and the decoded text must reach the media check intact */
+    SchemaDoc s;
+    s.sch = compile_ok(
+        {"{\"properties\":{\"x\":{\"contentEncoding\":\"base64\","
+         "\"contentMediaType\":\"application/json\"}}}"});
+    ASSERT_NE(s.sch, nullptr);
+    EXPECT_TRUE(valid(s.sch,
+                      "x = 'eyJoZWxsbyI6ICJ3b3JsZCIsICJuIjogWzEsIDIsIDMsIDQs"
+                      "IDVdLCAidGV4dCI6ICJhIG11Y2ggbG9uZ2VyIHBheWxvYWQg"
+                      "dGhhbiBlaWdodCBjaGFyYWN0ZXJzIn0='\n"));
+    /* base64("x") is "eA==": 1 data byte, 2 pad */
+    EXPECT_FALSE(valid(s.sch, "x = 'eA=='\n")); /* not JSON */
+}
+
 TEST(SchemaContent, Base64AndJsonMediaType)
 {
     SchemaDoc s;

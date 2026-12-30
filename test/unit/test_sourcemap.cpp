@@ -211,6 +211,24 @@ TEST(Sourcemap, BuilderDocumentHasNoSourcemap)
     teptris_document_free(doc);
 }
 
+TEST(Sourcemap, FailedParseEmptyKeyStatementIsAnEmptySlice)
+{
+    /* a failed-parse document still yields a source map; the malformed
+     * keyvalue line " = 2" has key == NULL with key_len 0 — find must
+     * treat it as an empty slice, not compute NULL + 0 (ubsan, #264) */
+    const char *src = "x = 1\n = 2\n";
+    teptris_document *doc = nullptr;
+    ASSERT_EQ(teptris_parse(src, strlen(src), nullptr, &doc),
+              TEPTRIS_ERR_SYNTAX);
+    ASSERT_NE(doc, nullptr);
+    MapGuard g(teptris_document_sourcemap(doc));
+    ASSERT_NE(g.m, nullptr);
+    teptris_span_entry e;
+    EXPECT_EQ(teptris_sourcemap_find(g.m, "y", 1, &e), TEPTRIS_ERR_STATE);
+    EXPECT_EQ(teptris_sourcemap_find(g.m, "x", 1, &e), TEPTRIS_OK);
+    teptris_document_free(doc);
+}
+
 TEST(Sourcemap, BatchDocumentsCarrySource)
 {
     const char *docs[2] = {"a = 1\n", "b = 2\n"};

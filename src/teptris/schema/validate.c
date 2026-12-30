@@ -686,12 +686,16 @@ static char *b64_decode(vctx *vc, const char *text, size_t tlen,
     if (tlen > 1 && text[tlen - 2] == '=') dn--;
     char *out = teptris_arena_alloc(vc->scratch, dn + 1);
     size_t o = 0;
-    int acc = 0, bits = 0;
+    unsigned acc = 0;
+    int bits = 0;
     for (size_t i = 0; i < tlen && o < dn; i++) {
         if (text[i] == '=') break;
         int d = b64_val(text[i]);
         if (d < 0) break;
-        acc = (acc << 6) | d;
+        /* 13 bits is all the emitter below reads; masking keeps the
+         * accumulator bounded (the unmasked signed int shifted past
+         * bit 31 was UB — ubsan, issue #266) */
+        acc = ((acc << 6) | (unsigned)d) & 0x1FFFu;
         bits += 6;
         if (bits >= 8) {
             bits -= 8;
