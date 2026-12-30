@@ -72,8 +72,8 @@ static const teptris_node* cst_descend(const teptris_node* t, const teptris_view
         if (t == NULL || t->kind != TEPTRIS_TABLE) {
             return NULL;
         }
-        if (parts[i].ptr == NULL || parts[i].len == 0) {
-            return NULL; /* empty key: no table member to hash */
+        if (parts[i].ptr == NULL) {
+            return NULL;
         }
         const teptris_entry* e = teptris_dom_table_find(t, parts[i].ptr, parts[i].len);
         if (e == NULL) {
@@ -191,8 +191,8 @@ static const teptris_node* cst_walk_header(cst_link_ctx* c, const teptris_view* 
         if (t == NULL || t->kind != TEPTRIS_TABLE) {
             return NULL;
         }
-        if (parts[i].ptr == NULL || parts[i].len == 0) {
-            return NULL; /* empty key: no table member to hash */
+        if (parts[i].ptr == NULL) {
+            return NULL;
         }
         const teptris_entry* e = teptris_dom_table_find(t, parts[i].ptr, parts[i].len);
         if (e == NULL) {
@@ -283,7 +283,7 @@ static int cst_link_cb(void* ctxp, const edit_stmt* st) {
         size_t count = 0;
         if (cst_decode_path(c->doc, src + st->key_start, st->key_end - st->key_start, &parts,
                             &count) == TEPTRIS_OK &&
-            count > 0 && parts[count - 1].ptr != NULL && parts[count - 1].len > 0) {
+            count > 0 && parts[count - 1].ptr != NULL) {
             const teptris_node* owner =
                 cst_descend(cst->regions[c->region].table, parts, count - 1);
             const teptris_entry* e =

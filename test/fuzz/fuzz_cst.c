@@ -140,6 +140,31 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         teptris_sourcemap_free(m);
     }
 
+    /* path lookup and node spans (issue #259): arbitrary fuzz bytes as
+     * the path resolve or reject cleanly, *out is NULL on failure, and a
+     * resolved node's span (when it has a statement of its own) lies
+     * inside the source */
+    const teptris_node *hit = NULL;
+    teptris_status lst = teptris_document_lookup(doc, raw, rlen, &hit);
+    if (lst == TEPTRIS_OK) {
+        if (hit == NULL) abort();
+        size_t s = 0, e = 0;
+        if (teptris_document_node_span(doc, hit, &s, &e) == TEPTRIS_OK &&
+            (s > e || e > s1)) {
+            abort();
+        }
+    } else if (hit != NULL) {
+        abort();
+    }
+    hit = NULL;
+    lst = teptris_document_lookup(doc, key, klen, &hit);
+    if (lst == TEPTRIS_OK) {
+        if (hit == NULL) abort();
+    } else if (hit != NULL ||
+               (lst != TEPTRIS_ERR_STATE && lst != TEPTRIS_ERR_ALLOC)) {
+        abort(); /* a bare key is always a well-formed path */
+    }
+
     if (st != TEPTRIS_OK) {
         teptris_document_free(doc);
         return 0;
@@ -159,6 +184,52 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     /* every mutator: accept (document stays consistent) or reject */
     const teptris_node *root = teptris_document_root(doc);
     if (root != NULL) {
+        /* node_lookup starts at the root and at a table/array member;
+         * an empty path returns the starting node itself, a scalar
+         * starting node is ERR_ARG, and the root never has a span */
+        const teptris_node *sub = NULL;
+        teptris_status ns = teptris_node_lookup(root, raw, rlen, &sub);
+        if (ns == TEPTRIS_OK) {
+            if (sub == NULL) abort();
+            size_t s = 0, e = 0;
+            if (teptris_document_node_span(doc, sub, &s, &e) == TEPTRIS_OK &&
+                (s > e || e > s1)) {
+                abort();
+            }
+        } else if (sub != NULL) {
+            abort();
+        }
+        const teptris_node *pick = pick_value(root, sel);
+        if (pick != NULL) {
+            teptris_kind k = teptris_node_kind(pick);
+            sub = pick;
+            ns = teptris_node_lookup(pick, "", 0, &sub);
+            if (k == TEPTRIS_TABLE || k == TEPTRIS_ARRAY) {
+                if (ns != TEPTRIS_OK || sub != pick) abort();
+                sub = NULL;
+                if (teptris_node_lookup(pick, raw, rlen, &sub) ==
+                    TEPTRIS_OK) {
+                    if (sub == NULL) abort();
+                } else if (sub != NULL) {
+                    abort();
+                }
+            } else if (ns != TEPTRIS_ERR_ARG || sub != NULL) {
+                abort();
+            }
+            size_t s = 1, e = 1;
+            teptris_status ss = teptris_document_node_span(doc, pick, &s, &e);
+            if (ss == TEPTRIS_OK) {
+                if (!(s <= e && e <= s1)) abort();
+            } else if (ss != TEPTRIS_ERR_STATE && ss != TEPTRIS_ERR_ALLOC) {
+                abort();
+            }
+        }
+        size_t rs = 1, re = 1;
+        if (teptris_document_node_span(doc, root, &rs, &re) !=
+                TEPTRIS_ERR_STATE ||
+            rs != 0 || re != 0) {
+            abort();
+        }
         const teptris_node *v = pick_value(root, sel);
         if (v != NULL) {
             (void)teptris_node_set_value(doc, v, val, vlen);
