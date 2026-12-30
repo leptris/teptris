@@ -50,6 +50,29 @@ as they land on main.
   implicit and dotted tables are rejected. Tests:
   `test/unit/test_cst.cpp` (10 new cases); the `fuzz_cst` harness
   drives both mutators with arbitrary inputs.
+- CLI query surface (issue #261): `teptris get <file> <path> [--raw]`
+  resolves a path through the engine grammar (`teptris_document_lookup`)
+  and prints the value as natural JSON (rendered by the engine emitter:
+  real numbers, JSON booleans, RFC 3339 datetimes, non-finite floats as
+  null); `--raw` prints the value's exact source bytes when
+  `teptris_document_node_span` yields a statement span and falls back to
+  natural JSON otherwise (exit 1 missing path/invalid document, 2
+  misuse/malformed path). `teptris diagnostics <file> [--json]` prints
+  every `teptris_parse_diagnostics` error as `<line>:<column>: <message>`
+  or a JSON array (`status` integer, `line`, `column`, `message`,
+  `start`, `end`), exits 1 on any error and honors `--strict-toml-1-0`.
+  `teptris sourcemap <file> [--json]` prints one line per statement
+  (`kind`, `start`, `end`, `line`, `column`, `key`; kind
+  `keyvalue|table|table_array|comment`) or a JSON array of the same
+  objects; unknown/missing arguments exit 2. `teptris remove-table
+  <file> <table-path>` and `teptris rename-key <file> <table-path> <key>
+  <new-key>` perform the #260 CST edits in place via
+  `teptris_document_lookup` + `teptris_document_emit_preserving` with
+  `set`'s exit codes (0 edited, 1 not found/rejected state, 2
+  misuse/arg); an empty `<table-path>` for `rename-key` is the root
+  table. README CLI section, the new `cli_*` ctest cases and
+  `scripts/validate.sh` CLI smoke cover each subcommand (success and
+  failure exit codes). No new exported C API symbols.
 
 ## [0.3.41] - 2026-12-29
 

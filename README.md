@@ -224,10 +224,46 @@ teptris parse|to-json <file>   # typed-JSON tree (toml-test wire shape)
 teptris format <file>          # canonical TOML
 teptris validate <file>        # exit 1 with line:col on error
 teptris validate --schema s.json <file>  # + JSON Schema (SCHEMAS.md)
-teptris set <file> <key.path> <value>   # format-preserving edit, in place
+teptris get <file> <path> [--raw]        # value at a key path, natural JSON
+teptris diagnostics <file> [--json]      # every parse error, exit 1 on any
+teptris sourcemap <file> [--json]        # one line per statement span
+teptris set <file> <key.path> <value>    # format-preserving edit, in place
+teptris remove-table <file> <table-path> # format-preserving section removal
+teptris rename-key <file> <table-path> <key> <new-key>
+                                         # format-preserving key rename
 teptris version
 ```
 
-`set` exit codes: 0 edited, 1 key not found, 2 misuse (a malformed
-replacement or an unspliceable span rejects with the document left
-untouched).
+`get` resolves `<path>` with the engine path grammar (dotted bare,
+basic-string and literal-string keys, 0-based decimal array indices
+such as `items.0.sku`) and prints the value as natural JSON (real
+numbers, JSON booleans, datetimes as RFC 3339 strings, non-finite
+floats as `null`). `--raw` prints the value's exact source bytes when
+the node has a statement span (a key/value value or a `[table]` /
+`[[array-of-tables]]` header); nodes without one (root, array
+elements, inline members) fall back to natural JSON. Exit codes: 0
+printed, 1 path not found or invalid document, 2 misuse or malformed
+path.
+
+`diagnostics` runs the engine recovery pass and prints every confirmed
+error, one per line as `<line>:<column>: <message>`; `--json` emits
+`[{"status":<int>,"line":N,"column":N,"message":"...","start":N,"end":N}]`
+(`status` is the engine `teptris_status` integer, `start`/`end` the
+byte offsets of the offending position). Exit 0 when the document is
+valid, 1 when any error is reported; `--strict-toml-1-0` is honored as
+in `validate`.
+
+`sourcemap` prints one line per statement,
+`<kind>\t<start>\t<end>\t<line>\t<column>\t<key>` (`kind` is
+`keyvalue`, `table`, `table_array` or `comment`; `<key>` is empty for a
+comment); `--json` emits an array of
+`{"kind":"...","start":N,"end":N,"line":N,"column":N,"key":"..."|null}`
+objects. Missing or unknown arguments exit 2.
+
+`set`, `remove-table` and `rename-key` edit the file in place with
+every untouched byte preserved and return: 0 edited, 1 path or key not
+found / rejected state, 2 misuse (a malformed path or replacement, a
+non-section target for `remove-table`, or an invalid/colliding new key
+for `rename-key`). An empty `<table-path>` for `rename-key` is the root
+table; `remove-table` takes a section path (`table` or `items.0`). A
+rejected edit leaves the document untouched.
