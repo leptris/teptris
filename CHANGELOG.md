@@ -28,6 +28,28 @@ as they land on main.
   attach one. Tests: `test/unit/test_lookup.cpp` (12 cases); the
   `fuzz_cst` harness drives all three entrypoints with arbitrary path
   bytes. Bindings: follow-up.
+- Format-preserving CST edits: rename a key and remove a table
+  section (issue #260). `teptris_node_table_rename_key(doc, table,
+  key, key_len, new_key, new_key_len)` takes decoded key names and
+  replaces the key in place: the DOM entry's key/hash/index are
+  updated and, when the document has source, the defining statement's
+  key is edited — a simple `key = value` line or a dotted key line's
+  last component takes the canonical TOML spelling of the new name,
+  keeping spacing, the value's bytes and trailing comments; an inline
+  table re-emits wholesale and a fresh inserted key emits under the
+  new name. Sections, collisions, invalid/empty new names and absent
+  keys are rejected. `teptris_document_table_remove(doc, table)`
+  removes a section table (`[t]`), an array-of-tables element
+  (`[[t]]`) or an array-of-tables array node (the whole `[[t]]`
+  section) and its whole subtree: every header and key/value
+  statement of the region and its descendant section regions is
+  dropped whole-line (trailing comments included) from the preserving
+  emit, the DOM entry is removed (an emptied array-of-tables drops its
+  entry too, empty implicit ancestors are pruned so the canonical emit
+  agrees with the preserving emit's parse), and the root, inline,
+  implicit and dotted tables are rejected. Tests:
+  `test/unit/test_cst.cpp` (10 new cases); the `fuzz_cst` harness
+  drives both mutators with arbitrary inputs.
 
 ## [0.3.41] - 2026-12-29
 

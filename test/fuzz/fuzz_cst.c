@@ -73,6 +73,21 @@ static const teptris_node *pick_array(const teptris_node *t, uint8_t sel)
     return NULL;
 }
 
+/* deterministic pick: the first table value of a table, scanning from
+ * a selector-chosen offset (explicit section, inline or dotted table —
+ * the section remover rejects the ones that are not explicit sections) */
+static const teptris_node *pick_table(const teptris_node *t, uint8_t sel)
+{
+    size_t n = teptris_node_table_length(t);
+    for (size_t i = 0; i < n; i++) {
+        const teptris_node *v = teptris_node_table_at(t, (i + sel) % n, NULL);
+        if (v != NULL && teptris_node_kind(v) == TEPTRIS_TABLE) {
+            return v;
+        }
+    }
+    return NULL;
+}
+
 /* the output must parse: the CST never writes invalid TOML */
 static void must_parse(const char *buf, size_t len, teptris_document *owner)
 {
@@ -247,6 +262,30 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             (void)teptris_node_array_append(doc, arr, val, vlen);
         }
         (void)teptris_node_table_remove(doc, root, key, klen);
+
+        /* rename and section removal (issue #260): arbitrary new-key
+         * bytes, a well-formed bare new key, and removal of a table
+         * pick (the mutators accept or reject; the emit checks below
+         * still require valid, idempotent output) */
+        char newkey[40];
+        size_t nklen =
+            bare_key(newkey, sizeof newkey, (const uint8_t *)raw, rlen);
+        (void)teptris_node_table_rename_key(doc, root, key, klen, raw, rlen);
+        (void)teptris_node_table_rename_key(doc, root, key, klen, key, klen);
+        (void)teptris_node_table_rename_key(doc, root, key, klen, newkey,
+                                            nklen);
+        const teptris_node *tbl = pick_table(root, (uint8_t)(sel >> 3));
+        if (tbl != NULL) {
+            (void)teptris_node_table_rename_key(doc, tbl, key, klen, newkey,
+                                                nklen);
+            (void)teptris_document_table_remove(doc, tbl);
+        }
+        /* an array-of-tables array node removes its whole [[..]] section
+         * (a plain array is rejected) */
+        const teptris_node *aot = pick_array(root, (uint8_t)(sel >> 4));
+        if (aot != NULL) {
+            (void)teptris_document_table_remove(doc, aot);
+        }
     }
 
     /* a successful splice parses and is idempotent; a rejection hands

@@ -200,6 +200,11 @@ static size_t utf8_invalid_at(const char *data, size_t len)
     return len;
 }
 
+bool tep_utf8_valid(const char *data, size_t len)
+{
+    return utf8_invalid_at(data, len) == len;
+}
+
 static teptris_status validate_utf8(teptris_document *doc, const char *data,
                                     size_t len)
 {
