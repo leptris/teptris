@@ -231,6 +231,9 @@ teptris set <file> <key.path> <value>    # format-preserving edit, in place
 teptris remove-table <file> <table-path> # format-preserving section removal
 teptris rename-key <file> <table-path> <key> <new-key>
                                          # format-preserving key rename
+teptris lsp [--schema s.json] [--strict-toml-1-0]
+                                         # stdio JSON-RPC 2.0 LSP 3.17
+                                         # language server ([LSP.md](LSP.md))
 teptris version
 ```
 
@@ -267,3 +270,19 @@ non-section target for `remove-table`, or an invalid/colliding new key
 for `rename-key`). An empty `<table-path>` for `rename-key` is the root
 table; `remove-table` takes a section path (`table` or `items.0`). A
 rejected edit leaves the document untouched.
+
+`lsp` runs a reference TOML language server on stdin/stdout (stdio
+JSON-RPC 2.0, LSP 3.17 subset) — nothing but protocol frames is written
+to stdout. It implements `initialize`/`initialized`/`shutdown`/`exit`,
+full-sync `textDocument/didOpen`/`didChange`/`didClose` with
+`publishDiagnostics` (every confirmed parse error with its source span,
+plus JSON Schema 2020-12 validation via `--schema <file>` or a
+`#:schema <path>` comment), `textDocument/formatting` (canonical emit),
+`textDocument/rename` (CST key rename as a minimal `WorkspaceEdit`),
+and `textDocument/definition` / `textDocument/hover` for key paths
+(statement spans from the source map and node spans). `--strict-toml-1-0`
+makes the TOML 1.1-legalized constructs errors. A missing or invalid
+`--schema` exits 2; a missing/invalid schema named by `#:schema` is
+reported as a Warning diagnostic, and remote schemas are never fetched.
+The full protocol surface and documented limits are in
+[LSP.md](LSP.md).

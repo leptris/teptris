@@ -135,6 +135,38 @@ expect_rc 2 "$CLI" rename-key /tmp/teptris_smoke.toml 'owner..name' name x
 expect_rc 2 "$CLI" rename-key /tmp/teptris_smoke.toml owner name
 grep -q '^title = "teptris"' /tmp/teptris_smoke.toml
 
+# lsp: stdio JSON-RPC session — initialize, didOpen multi-error
+# diagnostics, shutdown, exit; stdout carries only framed JSON-RPC
+lsp_msg() {
+    printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1"
+}
+lsp_in=$(lsp_msg '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}')
+lsp_in+=$(lsp_msg '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/teptris_smoke.toml","languageId":"toml","version":1,"text":"a = 1\nb =\nc = 2\nd =\n"}}}')
+lsp_in+=$(lsp_msg '{"jsonrpc":"2.0","id":2,"method":"shutdown"}')
+lsp_in+=$(lsp_msg '{"jsonrpc":"2.0","method":"exit"}')
+lsp_out=$(printf '%s' "$lsp_in" | "$CLI" lsp)
+case "$lsp_out" in
+"Content-Length: "*) ;;
+*)
+    echo "FAIL: lsp stdout is not framed JSON-RPC: $lsp_out" >&2
+    exit 1
+    ;;
+esac
+case "$lsp_out" in
+*'"code":"parse","message":"expected value"'*'"code":"parse","message":"expected value"'*) ;;
+*)
+    echo "FAIL: lsp multi-error diagnostics missing: $lsp_out" >&2
+    exit 1
+    ;;
+esac
+case "$lsp_out" in
+*'"id":2,"result":null'*) ;;
+*)
+    echo "FAIL: lsp shutdown response missing: $lsp_out" >&2
+    exit 1
+    ;;
+esac
+
 echo "== leak check =="
 if command -v leaks >/dev/null 2>&1; then
     leaks --atExit -- "$CLI" parse /tmp/teptris_smoke.toml > /dev/null
