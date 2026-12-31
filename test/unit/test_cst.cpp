@@ -1074,3 +1074,34 @@ TEST(Cst, RemoveSectionCrlfAndMultiline) {
     EXPECT_EQ(emit_preserving(d.d), want);
     expect_canonical_agrees(want, d.d);
 }
+
+TEST(Cst, LargeSingleTableEmitFindsEntriesByValue) {
+    /* fuzz_cst timeout regression: the rename check looked up each
+     * keyvalue's entry by scanning the owner table (O(n^2) for a single
+     * table with tens of thousands of keys — the 452 KB datetime_heavy
+     * seed spent 6.3 s under sanitizers). Emit must stay linear and the
+     * rename splice must still find the right entry for its value. */
+    const int kKeys = 12000;
+    std::string src;
+    for (int i = 0; i < kKeys; i++) {
+        src += "k" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+    }
+    Doc d(parse_cst(src));
+    ASSERT_NE(d.d, nullptr);
+    const teptris_node* root = teptris_document_root(d.d);
+    ASSERT_EQ(teptris_node_table_rename_key(d.d, root, "k11999", 6, "last", 4), TEPTRIS_OK);
+    ASSERT_EQ(teptris_node_table_rename_key(d.d, root, "k5999", 5, "mid", 3), TEPTRIS_OK);
+    std::string want = src;
+    const std::string from_mid = "k5999 = 5999\n";
+    const std::string from_last = "k11999 = 11999\n";
+    size_t p = want.find(from_mid);
+    ASSERT_NE(p, std::string::npos);
+    want.replace(p, from_mid.size(), "mid = 5999\n");
+    p = want.find(from_last);
+    ASSERT_NE(p, std::string::npos);
+    want.replace(p, from_last.size(), "last = 11999\n");
+    const std::string got = emit_preserving(d.d);
+    EXPECT_EQ(got, want);
+    EXPECT_EQ(emit_preserving(d.d), want); /* idempotent */
+    expect_canonical_agrees(want, d.d);
+}

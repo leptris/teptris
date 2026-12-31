@@ -14,6 +14,11 @@ as they land on main.
   2 s (release) / 14.5 s (ASan+UBSan) to 3.2 ms / 9.2 ms with identical
   diagnostics; the nightly `fuzz` lane's `fuzz_parse_diagnostics`
   timeout (three red nights) is fixed.
+- `teptris_cst_emit` / `teptris_document_emit_preserving` no longer
+  scan the owner table per keyvalue statement: the rename check uses a
+  value-node index built once per emit (issue #274). A 452 KB
+  single-table document (16,181 keys) drops from 6.3 s to 258 ms under
+  ASan+UBSan; the `fuzz_cst` timeout is fixed.
 
 ## [0.3.42] - 2026-12-30
 

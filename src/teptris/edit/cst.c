@@ -402,16 +402,113 @@ teptris_status teptris_cst_build(teptris_document* doc) {
  * statement whose value encloses it (an inline table or array). Every
  * marked node also carries DIRTY, which section tables and the root
  * ignore. */
-/* the table entry that holds value v, or NULL (rename detection: the
- * statement was linked before the DOM key changed) */
-static const teptris_entry* cst_entry_of_value(const teptris_node* t, const teptris_node* v) {
-    if (t == NULL || t->kind != TEPTRIS_TABLE) {
+/* value node -> (entry, owning table) index for the rename check
+ * below: the entry that holds value v in table `owner`, or NULL (rename
+ * detection: the statement was linked before the DOM key changed).
+ *
+ * Built once per emit. The direct scan over the owner table's entries
+ * was O(table size) per keyvalue statement — O(n^2) for a document
+ * with tens of thousands of keys in one table: the 452 KB
+ * datetime_heavy fuzz seed (16,181 keys) spent 6.3 s under ASan/UBSan
+ * against a 3.7 ms parse (fuzz_cst timeout). */
+typedef struct cst_entry_slot {
+    const teptris_node* value;
+    const teptris_entry* entry;
+    const teptris_node* owner;
+} cst_entry_slot;
+
+typedef struct cst_entry_index {
+    cst_entry_slot* slots;
+    size_t cap; /* power of two; NULL value = empty */
+} cst_entry_index;
+
+static size_t cst_index_hash(const teptris_node* v, size_t mask) {
+    uint64_t x = (uint64_t)(uintptr_t)v;
+    x ^= x >> 33;
+    x *= 0xff51afd7ed558ccdULL;
+    x ^= x >> 33;
+    return (size_t)x & mask;
+}
+
+static size_t cst_index_count(const teptris_node* n) {
+    size_t total = 0;
+    if (n == NULL) {
+        return 0;
+    }
+    if (n->kind == TEPTRIS_TABLE) {
+        for (size_t i = 0; i < n->as.table.len; i++) {
+            total += 1 + cst_index_count(n->as.table.entries[i].value);
+        }
+    } else if (n->kind == TEPTRIS_ARRAY) {
+        for (size_t i = 0; i < n->as.array.len; i++) {
+            total += cst_index_count(n->as.array.items[i]);
+        }
+    }
+    return total;
+}
+
+static void cst_index_walk(cst_entry_index* ix, const teptris_node* n) {
+    if (n == NULL) {
+        return;
+    }
+    if (n->kind == TEPTRIS_TABLE) {
+        for (size_t i = 0; i < n->as.table.len; i++) {
+            const teptris_entry* e = &n->as.table.entries[i];
+            size_t mask = ix->cap - 1;
+            size_t slot = cst_index_hash(e->value, mask);
+            while (ix->slots[slot].value != NULL) {
+                slot = (slot + 1) & mask;
+            }
+            ix->slots[slot].value = e->value;
+            ix->slots[slot].entry = e;
+            ix->slots[slot].owner = n;
+            cst_index_walk(ix, e->value);
+        }
+    } else if (n->kind == TEPTRIS_ARRAY) {
+        for (size_t i = 0; i < n->as.array.len; i++) {
+            cst_index_walk(ix, n->as.array.items[i]);
+        }
+    }
+}
+
+static int cst_entry_index_build(cst_entry_index* ix, const teptris_node* root) {
+    memset(ix, 0, sizeof(*ix));
+    size_t count = cst_index_count(root);
+    if (count == 0) {
+        return 1;
+    }
+    size_t cap = 16;
+    while (cap < count * 2) {
+        cap <<= 1;
+    }
+    ix->slots = calloc(cap, sizeof(*ix->slots));
+    if (ix->slots == NULL) {
+        return 0;
+    }
+    ix->cap = cap;
+    cst_index_walk(ix, root);
+    return 1;
+}
+
+static void cst_entry_index_free(cst_entry_index* ix) {
+    free(ix->slots);
+    ix->slots = NULL;
+    ix->cap = 0;
+}
+
+static const teptris_entry* cst_entry_of_value(const cst_entry_index* ix,
+                                               const teptris_node* owner,
+                                               const teptris_node* v) {
+    if (ix->cap == 0 || owner == NULL || owner->kind != TEPTRIS_TABLE || v == NULL) {
         return NULL;
     }
-    for (size_t i = 0; i < t->as.table.len; i++) {
-        if (t->as.table.entries[i].value == v) {
-            return &t->as.table.entries[i];
+    size_t mask = ix->cap - 1;
+    size_t slot = cst_index_hash(v, mask);
+    while (ix->slots[slot].value != NULL) {
+        if (ix->slots[slot].value == v) {
+            return ix->slots[slot].owner == owner ? ix->slots[slot].entry : NULL;
         }
+        slot = (slot + 1) & mask;
     }
     return NULL;
 }
@@ -664,6 +761,11 @@ teptris_status teptris_cst_emit(const teptris_document* doc, char** buf, size_t*
         free(ec.fl);
         return TEPTRIS_ERR_ALLOC;
     }
+    cst_entry_index eix;
+    if (!cst_entry_index_build(&eix, d->root)) {
+        free(ec.fl);
+        return TEPTRIS_ERR_ALLOC;
+    }
 
     uint32_t cur = 0;
     for (size_t i = 0; i < cst->count && !ec.oom; i++) {
@@ -691,7 +793,7 @@ teptris_status teptris_cst_emit(const teptris_document* doc, char** buf, size_t*
         /* a key renamed in the DOM: splice the canonical spelling of
          * the entry's current key over the source's last key
          * component, keeping spacing, the value and the comment */
-        const teptris_entry* ke = cst_entry_of_value(st->owner, v);
+        const teptris_entry* ke = cst_entry_of_value(&eix, st->owner, v);
         if (ke != NULL &&
             (ke->key.len != st->key_name.len ||
              (ke->key.len > 0 && memcmp(ke->key.ptr, st->key_name.ptr, ke->key.len) != 0))) {
@@ -724,6 +826,7 @@ teptris_status teptris_cst_emit(const teptris_document* doc, char** buf, size_t*
         }
         free(ec.ed);
         free(ec.fl);
+        cst_entry_index_free(&eix);
         return TEPTRIS_ERR_ALLOC;
     }
 
@@ -748,6 +851,7 @@ teptris_status teptris_cst_emit(const teptris_document* doc, char** buf, size_t*
         }
         free(ec.ed);
         free(ec.fl);
+        cst_entry_index_free(&eix);
         return TEPTRIS_ERR_STATE; /* no place to put the new key */
     }
 
@@ -767,6 +871,7 @@ teptris_status teptris_cst_emit(const teptris_document* doc, char** buf, size_t*
         }
         free(ec.ed);
         free(ec.fl);
+        cst_entry_index_free(&eix);
         return TEPTRIS_ERR_ALLOC;
     }
     size_t copied = 0, pos = 0;
@@ -792,6 +897,7 @@ teptris_status teptris_cst_emit(const teptris_document* doc, char** buf, size_t*
     }
     free(ec.ed);
     free(ec.fl);
+    cst_entry_index_free(&eix);
     out[pos] = '\0';
     *buf = out;
     *len = pos;
