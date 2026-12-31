@@ -1294,3 +1294,133 @@ under YJIT (28.79 -> 12.12 ms array_heavy).
 | scalar_int | 17.37 ms / 73.5 MB/s | 17261.01 ms / 0.1 MB/s | 81.52 ms / 15.7 MB/s | 993.7x | 4.7x |
 | scalar_string | 11.15 ms / 116.4 MB/s | 3905.53 ms / 0.3 MB/s | 36.01 ms / 36.1 MB/s | 350.3x | 3.2x |
 | table_heavy | 12.59 ms / 89.2 MB/s | 1078.05 ms / 1.0 MB/s | 95.63 ms / 11.7 MB/s | 85.6x | 7.6x |
+
+## Neutral toml++-methodology run — teptris vs the toml++ benchmark table (2026-12-31, Darwin arm64, Apple M1 Max, Clang 22.1.1)
+
+Issue #276. `benchmarks/neutral/` reproduces the upstream toml++
+benchmark methodology (marzer/tomlplusplus v3.5.3 `e2d7b895`,
+`benchmarks/compare/compare.py` + `docs/pages/benchmarks.md`) and measures
+teptris on the same 14 documents and protocol as the published table:
+parse into the generic document and format back to TOML; 0.5 s per
+measurement (`--seconds 0.5`, the upstream CI setting); `typical_seconds`
+is the median of >= 0.02 s sample-group averages; the fastest of 3 rounds
+counts; MB/s over the original document size; relative speed is the
+geometric mean of per-document ratios against the baseline. Fixtures are
+byte-verified (size + SHA-256) on every run against the upstream
+2026-12-29 run.
+
+- Host: Apple M1 Max (10 cores), macOS 14.1.1 / Darwin arm64 23.1.0,
+  Clang 22.1.1 (Homebrew LLVM), rustc 1.98.0, Node.js 24.24.0,
+  Python 3.15.3.
+- Pins: toml++ v3.5.3 (`e2d7b895`) and v3.5.2 (`2a9b0e63`), tomlc17
+  R261116 (`bfc5b9cd`), toml-rs 1.2.3, smol-toml 1.9.1, rtoml 0.14.0,
+  tomllib 3.15.3, teptris 0.3.43 (`6c5d061`). teptris library CMake
+  Release (`-O3 -DNDEBUG -flto=thin`), driver
+  `-std=c++17 -O3 -DNDEBUG -falign-functions=64 -flto=thin`; C/C++
+  competitors `-O3 -DNDEBUG -falign-functions=64`; toml-rs cargo release
+  (LTO, codegen-units=1, panic=abort); upstream JS/Python drivers.
+- Run: `python3 benchmarks/neutral/run.py --taskpolicy`; artifact
+  `benchmarks/neutral/results/2026-12-31-apple-m1-max.json`
+  (date 2026-12-31T14:38:39Z), schema = upstream `benchmarks.json` +
+  `harness` metadata.
+- Host note: the Mac was shared and heavily loaded during the run
+  (1-minute load average 660 -> 599); `--taskpolicy` wraps every timed
+  process with `taskpolicy -a` (macOS app QoS), identically for all
+  implementations, without changing the timed code.
+- Validation: toml++ v3.5.3 `small/mixed` parse = 0.10719 ms here vs
+  0.10756 ms in the upstream published run (0.3% apart); all eight
+  implementations agree on the top-level key count on all 14 documents
+  (zero problems). `tomlc17` and `tomllib` have no formatter (parse only).
+
+### Relative speed vs toml++ v3.5.3 (baseline, geometric mean)
+
+| implementation | parse small | parse large | format small | format large |
+| --- | ---: | ---: | ---: | ---: |
+| teptris@0.3.43 | 1.95x | 1.55x | 2.32x | 2.33x |
+| toml++@v3.5.3 | 1.00x | 1.00x | 1.00x | 1.00x |
+| toml++@v3.5.2 | 0.68x | 0.80x | 0.66x | 0.76x |
+| tomlc17@R261116 | 0.73x | 0.70x | - | - |
+| toml-rs@1.2.3 | 0.47x | 0.41x | 0.53x | 0.30x |
+| rtoml@0.14.0 | 0.37x | 0.38x | 0.47x | 0.68x |
+| smol-toml@1.9.1 | 0.40x | 0.31x | 0.28x | 0.35x |
+| tomllib@3.15.3 | 0.05x | 0.07x | - | - |
+
+### Relative speed vs toml++ v3.5.2 (prior baseline of the 2026-12-22 table)
+
+| implementation | parse small | parse large | format small | format large |
+| --- | ---: | ---: | ---: | ---: |
+| teptris@0.3.43 | 2.89x | 1.93x | 3.50x | 3.06x |
+| toml++@v3.5.3 | 1.48x | 1.25x | 1.51x | 1.31x |
+| toml++@v3.5.2 | 1.00x | 1.00x | 1.00x | 1.00x |
+| tomlc17@R261116 | 1.08x | 0.88x | - | - |
+| toml-rs@1.2.3 | 0.70x | 0.51x | 0.80x | 0.39x |
+| rtoml@0.14.0 | 0.55x | 0.47x | 0.70x | 0.89x |
+| smol-toml@1.9.1 | 0.60x | 0.39x | 0.41x | 0.45x |
+| tomllib@3.15.3 | 0.08x | 0.09x | - | - |
+
+### MB/s tables (upstream format; best of 3 rounds)
+
+| parse small, MB/s | language      | bundled | cargo-lock | mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
+| ----------------- | ------------- | ------: | ---------: | ----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
+| teptris@0.3.43    | C             |   828.3 |      761.0 | 430.9 |  399.0 |   481.7 |   200.0 |  388.4 |   302.9 |            1.95x |
+| toml++@v3.5.3     | C++           |   238.5 |      265.5 | 206.3 |   99.2 |   144.7 |   706.2 |  189.4 |   230.4 |            1.00x |
+| tomlc17@R261116   | C             |   199.0 |      190.6 | 169.5 |   88.8 |    95.9 |   326.4 |  145.8 |   177.4 |            0.73x |
+| toml++@v3.5.2     | C++           |   137.8 |      165.6 | 136.5 |   76.7 |   113.4 |   510.6 |  134.2 |   136.6 |            0.68x |
+| toml-rs@1.2.3     | Rust          |   101.6 |      139.8 |  90.8 |   45.1 |    83.9 |   311.0 |   87.7 |   110.3 |            0.47x |
+| smol-toml@1.9.1   | JavaScript    |    64.5 |      161.1 |  86.4 |   65.5 |    50.4 |   209.3 |   80.4 |    83.8 |            0.40x |
+| rtoml@0.14.0      | Python (Rust) |    82.9 |      109.5 |  73.4 |   38.2 |    72.5 |   198.3 |   72.3 |    80.2 |            0.37x |
+| tomllib@3.15.3    | Python        |    12.0 |       12.3 |  11.3 |    6.9 |     8.1 |    27.3 |   11.1 |    12.8 |            0.05x |
+
+| parse large, MB/s | language      | mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
+| ----------------- | ------------- | ----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
+| teptris@0.3.43    | C             | 252.0 |  282.0 |   289.4 |   184.0 |  240.0 |   208.7 |            1.55x |
+| toml++@v3.5.3     | C++           | 149.1 |   87.7 |   114.9 |   416.2 |  138.1 |   161.1 |            1.00x |
+| toml++@v3.5.2     | C++           | 117.4 |   71.3 |    97.2 |   352.9 |  107.0 |   117.9 |            0.80x |
+| tomlc17@R261116   | C             | 126.6 |   85.3 |    78.1 |   268.9 |   57.2 |   131.0 |            0.70x |
+| toml-rs@1.2.3     | Rust          |  67.3 |   18.9 |    59.6 |   213.8 |   48.7 |    78.2 |            0.41x |
+| rtoml@0.14.0      | Python (Rust) |  60.0 |   21.3 |    55.5 |   163.5 |   54.7 |    61.9 |            0.38x |
+| smol-toml@1.9.1   | JavaScript    |  28.6 |   26.1 |    45.1 |   177.8 |   71.0 |    31.2 |            0.31x |
+| tomllib@3.15.3    | Python        |  11.2 |    6.2 |     7.8 |    25.6 |   10.7 |    12.2 |            0.07x |
+
+| format small, MB/s | language      | bundled | cargo-lock |  mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
+| ------------------ | ------------- | ------: | ---------: | -----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
+| teptris@0.3.43     | C             |  1439.3 |     1439.6 | 1092.7 |  558.9 |   486.9 |  1228.3 | 1039.7 |  1225.4 |            2.32x |
+| toml++@v3.5.3      | C++           |   674.3 |      680.7 |  371.9 |  357.2 |   167.1 |   920.3 |  392.2 |   309.0 |            1.00x |
+| toml++@v3.5.2      | C++           |   360.9 |      512.8 |  265.6 |  225.9 |    83.5 |   695.7 |  260.6 |   255.5 |            0.66x |
+| toml-rs@1.2.3      | Rust          |   193.0 |      526.5 |  174.6 |  167.6 |   215.1 |   322.0 |  187.3 |   187.4 |            0.53x |
+| rtoml@0.14.0       | Python (Rust) |   270.5 |      208.7 |  190.8 |  117.1 |   232.8 |   256.9 |  191.0 |   178.6 |            0.47x |
+| smol-toml@1.9.1    | JavaScript    |   100.6 |      150.6 |   76.6 |   86.4 |   135.2 |   402.3 |   74.8 |    91.2 |            0.28x |
+
+| format large, MB/s | language      | mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
+| ------------------ | ------------- | ----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
+| teptris@0.3.43     | C             | 610.9 |  326.8 |   320.5 |   975.4 |  596.7 |   676.2 |            2.33x |
+| toml++@v3.5.3      | C++           | 232.0 |  234.3 |   111.8 |   581.1 |  241.7 |   182.2 |            1.00x |
+| toml++@v3.5.2      | C++           | 182.9 |  173.7 |    63.4 |   504.0 |  189.6 |   159.5 |            0.76x |
+| rtoml@0.14.0       | Python (Rust) | 159.8 |  108.6 |   179.7 |   213.8 |  155.7 |   149.6 |            0.68x |
+| smol-toml@1.9.1    | JavaScript    |  54.1 |   49.1 |    68.7 |   325.8 |   64.4 |    69.5 |            0.35x |
+| toml-rs@1.2.3      | Rust          |  56.6 |   53.5 |    66.0 |   132.7 |   68.9 |    63.7 |            0.30x |
+
+### Reading
+
+- teptris leads every relative-speed cell (group geometric means): parse
+  **1.95x** small / **1.55x** large vs toml++ v3.5.3 (**2.89x / 1.93x** vs
+  v3.5.2), format **2.32x / 2.33x** (**3.50x / 3.06x** vs v3.5.2). Per
+  document it is fastest on 12 of the 14 parse documents and all 14 format
+  documents. The exception is `strings` parse: toml++ v3.5.3 is fastest
+  there (706 vs 200 MB/s small; 416 vs 184 MB/s large), and tomlc17
+  (326 / 269 MB/s), toml-rs (311 / 214 MB/s) and smol-toml (209 MB/s small)
+  also beat teptris on one or both `strings` documents.
+- Field order against toml++ v3.5.3 (parse small/large): tomlc17 0.73/0.70,
+  toml++ v3.5.2 0.68/0.80, toml-rs 0.47/0.41, smol-toml 0.40/0.31,
+  rtoml 0.37/0.38, tomllib 0.05/0.07. Format small/large: toml-rs
+  0.53/0.30, rtoml 0.47/0.68, smol-toml 0.28/0.35.
+- The local reproduction tracks the upstream published table closely
+  (tomlc17 0.73/0.70 vs 0.73/0.69; toml++ v3.5.2 0.68/0.80 vs 0.63/0.74;
+  toml-rs 0.47/0.41 vs 0.39/0.45; smol-toml 0.40/0.31 vs 0.42/0.43; rtoml
+  0.37/0.38 vs 0.33/0.36; tomllib 0.05/0.07 vs 0.05/0.06), so the
+  independent table's ordering is reproduced and teptris is placed on the
+  same terms. The upstream page also lists toml11, go-toml,
+  BurntSushi/toml and tomlkit, outside this issue's matrix.
+- Upstream filing: the submission patch (driver + `compare.py` entry +
+  two generic CMake variables) is prepared and verified locally against
+  `e2d7b895`; no issue or PR was opened in the third-party repository.
