@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.43] - 2026-12-31
+
 ### Fixed
 - `teptris_parse_diagnostics` no longer rescans the source for every
   error's line/column: `tep_fail_at` caches the line/BOL cursor on
