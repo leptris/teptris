@@ -181,3 +181,70 @@ TEST(Diagnostics, NullAndArgumentHandling)
     EXPECT_EQ(teptris_diagnostics_count(d), 0u);
     teptris_diagnostics_free(d);
 }
+
+TEST(Diagnostics, ManyErrorsKeepExactPositions)
+{
+    /* teptris#271: the recovery pass reports every error in one call and
+     * the line/column cursor is cached and extended forward. The second
+     * copy of the blocks is all duplicate tables and duplicate keys:
+     * every diagnostic must carry its own exact line, column and byte
+     * offset (a stale or mis-extended cache shows up here immediately). */
+    const int kBlocks = 1024;
+    std::string src;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < kBlocks; i++) {
+            src += "[sec_" + std::to_string(i) + "]\n";
+            src += "name = \"n" + std::to_string(i) + "\"\n";
+            src += "count = " + std::to_string(i) + "\n\n";
+        }
+    }
+    teptris_diagnostics *d = nullptr;
+    teptris_status st = teptris_parse_diagnostics(src.data(), src.size(),
+                                                  nullptr, &d);
+    EXPECT_EQ(st, TEPTRIS_ERR_SEMANTIC);
+    DiagGuard g(d);
+    ASSERT_EQ(teptris_diagnostics_count(d),
+              3u * static_cast<size_t>(kBlocks));
+
+    size_t line = 1;
+    size_t off = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < kBlocks; i++) {
+            const std::string hdr = "[sec_" + std::to_string(i) + "]";
+            const std::string name = "name = \"n" + std::to_string(i) + "\"";
+            const std::string cnt = "count = " + std::to_string(i);
+            const std::string lines[3] = {hdr, name, cnt};
+            for (int l = 0; l < 3; l++) {
+                if (pass == 1) {
+                    const size_t idx = static_cast<size_t>(3 * i + l);
+                    const teptris_error *e = teptris_diagnostics_at(d, idx);
+                    ASSERT_NE(e, nullptr) << "diag " << idx;
+                    EXPECT_EQ(e->line, line) << "diag " << idx;
+                    EXPECT_EQ(e->column, lines[l].size() + 1u)
+                        << "diag " << idx;
+                    EXPECT_EQ(e->start_offset, off + lines[l].size())
+                        << "diag " << idx;
+                    EXPECT_EQ(e->status, TEPTRIS_ERR_SEMANTIC)
+                        << "diag " << idx;
+                }
+                line++;
+                off += lines[l].size() + 1; /* content + '\n' */
+            }
+            line++; /* the blank separator line */
+            off += 1;
+        }
+    }
+
+    /* the first diagnostic agrees with the default parse's single error */
+    teptris_document *doc = nullptr;
+    teptris_status pst = teptris_parse(src.data(), src.size(), nullptr, &doc);
+    ASSERT_NE(pst, TEPTRIS_OK);
+    const teptris_error *pe = teptris_document_error(doc);
+    const teptris_error *e0 = teptris_diagnostics_at(d, 0);
+    ASSERT_NE(e0, nullptr);
+    EXPECT_EQ(e0->line, pe->line);
+    EXPECT_EQ(e0->column, pe->column);
+    EXPECT_EQ(e0->start_offset, pe->start_offset);
+    EXPECT_STREQ(e0->message, pe->message);
+    teptris_document_free(doc);
+}

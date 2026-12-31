@@ -19,17 +19,28 @@ teptris_status tep_fail_at(teptris_parser *ps, const char *at, teptris_status co
     doc->err.message = doc->err_msg;
 
     /* Position state is lazy: hot paths never maintain line/bol, so
-     * every position is computed by one scan src -> pos (error paths
-     * already abort the parse; this is the only line/column source). */
+     * every position is computed by a scan from the last cached point
+     * (the recovery pass reports errors in forward order; rescanning
+     * src -> pos for every error was quadratic). */
     const char *pos = (at != NULL) ? at : ps->p;
+    const char *q = ps->pos_scan;
     size_t line = 1;
     const char *bol = ps->src;
-    for (const char *q = ps->src; q < pos; q++) {
+    if (q != NULL && q <= pos) {
+        line = ps->pos_line;
+        bol = ps->pos_bol;
+    } else {
+        q = ps->src;
+    }
+    for (; q < pos; q++) {
         if (*q == '\n') {
             line++;
             bol = q + 1;
         }
     }
+    ps->pos_scan = pos;
+    ps->pos_line = line;
+    ps->pos_bol = bol;
     doc->err.line = line;
     doc->err.column = (size_t)(pos - bol) + 1;
     doc->err.start_offset = (size_t)(pos - ps->src);
