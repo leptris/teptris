@@ -47,9 +47,9 @@ teptris implements the **TOML 1.1 draft as a strict superset of
   — and the parser correctly rejects them. The claim is withdrawn,
   owner-noted 2026-10-30.)
 - Conformance is measured, not claimed: **720/720** on the toml-test
-  1.1 view (pin `96fd088`), and the 1.0 view is 708/9 — the nine
-  accepts are exactly the 1.1-legalized constructs above, listed in
-  `scripts/toml-test-run.sh`.
+  1.1 view (pin `96fd088` = upstream main tip, v2.2.0 + 19 commits),
+  and the 1.0 view is 708/9 — the nine accepts are exactly the
+  1.1-legalized constructs above, listed in `scripts/toml-test-run.sh`.
 - **Strict TOML 1.0 is a flag, not a fork**: `teptris_options.flags =
   TEPTRIS_OPT_STRICT_TOML_1_0` (CLI `--strict-toml-1-0`) rejects
   those constructs — `\e`, `\xNN`, optional seconds, inline-table
@@ -57,9 +57,19 @@ teptris implements the **TOML 1.1 draft as a strict superset of
   error, so an accepted document is portable to a 1.0-only parser.
   Under the flag the 1.0 view reads **717/0**; 1.0 documents parse
   identically in both modes (API-CONVENTIONS.md).
-- Value-level correctness beyond toml-test is differential-tested
-  against the reference implementation with zero divergences
-  (266/266 valid cases + the 9-shape corpus, every CI push).
+- Value-level correctness beyond toml-test is differential-tested on
+  every CI push with zero unexplained divergences. `scripts/differential.py`
+  checks the Python `tomllib` reference (TOML 1.0) over the 266 valid
+  cases + the 9-shape corpus in natural-JSON form; `scripts/differential_1_1.py`
+  checks two TOML 1.1.0 implementations — toml-rs 1.2.3
+  (`scripts/diff_toml_rs`) and smol-toml 1.9.1 in Temporal mode
+  (`scripts/diff_smol_toml`) — over the full 1.1 view (218 valid + 502
+  invalid: typed-JSON value-tree equality and accept/reject agreement)
+  + the 9-shape fuzz seed corpus + differential fixtures. The one
+  recorded difference is CRLF normalization inside multi-line strings
+  (teptris follows tomllib and normalizes to LF; both Rust/JS oracles
+  preserve CRLF), which the TOML spec leaves to the parser
+  ("should feel free to normalize newline").
 
 When the TOML specification finalizes 1.1, this contract is already
 it; if the final text diverges from the draft, the change is an
@@ -94,8 +104,8 @@ inside and silence on stdout/stderr.
 | parse matrix vs C/C++ references | teptris 379–547 MB/s, fastest on every shape vs tomlc99, tomlc17, cpptoml, toml11, tomlplusplus (4.1–9.8× the best competitor, run 7, 2026-12-15, M1 Max, min-of-10, pins toml11 v4.4.0 / tomlplusplus v3.5.1); the reproducible container X2 run at engine 0.3.38 (2026-12-16, ubuntu-24.04 x86_64) reads 304–838 MB/s, 2.8–6.2× — `benchmarks/LEDGER.md` |
 | emit matrix | teptris 281–906 MB/s, 3.0–5.9× tomlplusplus / 11–89× toml11 (run 7, 2026-12-15); the 0.3.38 writer round adds a measured +0.5–62.5% emit A/B (run 8, 2026-12-16) — `benchmarks/LEDGER.md` |
 | bindings | teptris-ruby, teptris-py, teptris-rs, teptris-ts — the tier verdicts live in `BEST-EVER.md` |
-| toml-test (BurntSushi) | **100%** — 720/720 on the 1.1 view (pin 96fd088); the 1.0 view is 708/9 — the 9 accepts are TOML 1.1-legalized constructs, documented in `scripts/toml-test-run.sh` |
-| differential vs the reference implementation | **zero divergence** — `scripts/differential.py` (CLI natural-JSON vs a tomllib value-tree oracle): 266/266 toml-test valid cases + the 9-shape corpus; wired into the ci and fuzz lanes |
+| toml-test (BurntSushi) | **100%** — 720/720 on the 1.1 view (pin 96fd088 = upstream main tip, v2.2.0 + 19 commits); the 1.0 view is 708/9 — the 9 accepts are TOML 1.1-legalized constructs, documented in `scripts/toml-test-run.sh`; strict 1.0 reads 717/0 |
+| differential vs the reference implementations | **zero unexplained divergence** — `scripts/differential.py` (CLI natural-JSON vs a tomllib value-tree oracle, TOML 1.0): 266/266 toml-test valid cases + the 9-shape corpus, wired into the ci and fuzz lanes; `scripts/differential_1_1.py` (typed-JSON value-tree equality + accept/reject agreement, TOML 1.1.0): toml-rs 1.2.3 (`scripts/diff_toml_rs`) and smol-toml 1.9.1 in Temporal mode (`scripts/diff_smol_toml`) over the toml-test 1.1 view (218 valid + 502 invalid) + the 9-shape fuzz seed corpus + differential fixtures — 227 equal + 502 both-reject per oracle, one recorded spec-permitted difference (CRLF normalization inside multi-line strings); wired into the ci differential job |
 | reproducible benchmarks | one container command reproduces the engine-tier numbers on any host — `scripts/bench-container/`, and a report-only CI job runs it on every main push |
 
 Every engine-tier number reproduces from one container command

@@ -23,6 +23,24 @@ as they land on main.
   `test/unit/test_lsp_proto.cpp`); seven scripted CLI sessions in
   `test/cli_check.cmake`. No new exported C API symbols. Docs:
   [LSP.md](LSP.md), README CLI section.
+- TOML 1.1 differential oracles (issue #277): `scripts/differential_1_1.py`
+  compares teptris against toml-rs 1.2.3 (`scripts/diff_toml_rs`, a
+  Cargo-locked batch driver over the Rust `toml` crate) and smol-toml
+  1.9.1 (`scripts/diff_smol_toml`, an npm-locked Node driver run in
+  Temporal mode with BigInt integers) on the full toml-test 1.1 view
+  (218 valid + 502 invalid: accept/reject agreement and typed-JSON
+  value-tree equality — floats as exact IEEE-754 doubles, datetimes
+  normalized across spellings) plus the 9-shape fuzz seed corpus and
+  the differential fixtures. 2026-12-31 local run per oracle: 227
+  equal + 502 both-reject, zero unexplained divergences; the one
+  recorded difference is CRLF normalization inside multi-line strings
+  (teptris follows tomllib and normalizes to LF; toml-rs and smol-toml
+  preserve CRLF; the TOML spec leaves newline normalization to the
+  parser). Wired into the `differential` CI job alongside the intact
+  tomllib differential. The toml-test pin `96fd088` is already the
+  upstream main tip (v2.2.0 + 19 commits, 0 behind on 2026-12-31; the
+  pin-freshness lane enforces it): 1.1 view 720/720, 1.0 view 708/9,
+  strict 1.0 view 717/0.
 
 ## [0.3.43] - 2026-12-31
 
