@@ -6,6 +6,15 @@ as they land on main.
 
 ## [Unreleased]
 
+### Fixed
+- `teptris_parse_diagnostics` no longer rescans the source for every
+  error's line/column: `tep_fail_at` caches the line/BOL cursor on
+  `teptris_parser` and extends it forward (issue #271). The recovery
+  pass over a 350 KB many-error input (9,819 diagnostics) drops from
+  2 s (release) / 14.5 s (ASan+UBSan) to 3.2 ms / 9.2 ms with identical
+  diagnostics; the nightly `fuzz` lane's `fuzz_parse_diagnostics`
+  timeout (three red nights) is fixed.
+
 ## [0.3.42] - 2026-12-30
 
 ### Added
