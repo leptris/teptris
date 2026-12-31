@@ -16,6 +16,15 @@ typedef struct teptris_parser {
     teptris_view cur_path; /* input-backed header text ('' = root) */
     teptris_diagnostics *diags; /* recovery sink; NULL = abort at the
                                  * first error (the teptris_parse contract) */
+    /* Lazy line/column cache for tep_fail_at: the recovery pass reports
+     * its errors in forward order, so each position extends the last
+     * scan instead of rescanning src -> pos (N errors used to cost
+     * O(N * document size)). Zeroed structs (the scratch parsers in
+     * edit/cst.c and dom/mutate.c) carry pos_scan == NULL and fall back
+     * to the full scan. */
+    const char *pos_scan; /* last position whose line/bol are cached */
+    size_t pos_line;
+    const char *pos_bol;
 } teptris_parser;
 
 /* diagnostics.c: the recovery sink behind teptris_parse_diagnostics. */
