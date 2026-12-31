@@ -1,0 +1,633 @@
+{
+	"date": "2026-12-31T15:11:25+00:00",
+	"commit": "cdb7a32ba15b1a62de5031634ae613717128d063",
+	"cpu": "Apple M1 Max",
+	"documents": [
+		{
+			"group": "small",
+			"name": "bundled",
+			"bytes": 26529
+		},
+		{
+			"group": "small",
+			"name": "cargo-lock",
+			"bytes": 129501
+		},
+		{
+			"group": "small",
+			"name": "mixed",
+			"bytes": 22115
+		},
+		{
+			"group": "small",
+			"name": "nested",
+			"bytes": 21447
+		},
+		{
+			"group": "small",
+			"name": "numbers",
+			"bytes": 20053
+		},
+		{
+			"group": "small",
+			"name": "strings",
+			"bytes": 20192
+		},
+		{
+			"group": "small",
+			"name": "tables",
+			"bytes": 20094
+		},
+		{
+			"group": "small",
+			"name": "unicode",
+			"bytes": 20172
+		},
+		{
+			"group": "large",
+			"name": "mixed",
+			"bytes": 1000958
+		},
+		{
+			"group": "large",
+			"name": "nested",
+			"bytes": 1000406
+		},
+		{
+			"group": "large",
+			"name": "numbers",
+			"bytes": 1003205
+		},
+		{
+			"group": "large",
+			"name": "strings",
+			"bytes": 1000525
+		},
+		{
+			"group": "large",
+			"name": "tables",
+			"bytes": 1000186
+		},
+		{
+			"group": "large",
+			"name": "unicode",
+			"bytes": 1000228
+		}
+	],
+	"implementations": [
+		{
+			"name": "toml++",
+			"version": "v3.5.3",
+			"language": "C++",
+			"toolchain": "Clang 22.1.1",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.00010766666666666664,
+					"small/cargo-lock": 0.0004576818181818182,
+					"small/mixed": 0.00010832162162162148,
+					"small/nested": 0.00021096315789473683,
+					"small/numbers": 0.00013744520547945207,
+					"small/strings": 2.892200483227988e-05,
+					"small/tables": 0.00010607936507936505,
+					"small/unicode": 8.46286919831225e-05,
+					"large/mixed": 0.006309624999999999,
+					"large/nested": 0.010739499999999999,
+					"large/numbers": 0.008296499999999998,
+					"large/strings": 0.0023605555555555554,
+					"large/tables": 0.006856333333333333,
+					"large/unicode": 0.00590025
+				},
+				"relative": {
+					"small": 1.0,
+					"large": 1.0
+				}
+			},
+			"format": {
+				"seconds": {
+					"small/bundled": 4.0174826961770734e-05,
+					"small/cargo-lock": 0.00018955660377358488,
+					"small/mixed": 6.077727272727275e-05,
+					"small/nested": 6.008258258258249e-05,
+					"small/numbers": 0.0001195148809523809,
+					"small/strings": 2.199560439560447e-05,
+					"small/tables": 5.0726286705648245e-05,
+					"small/unicode": 6.494170554364727e-05,
+					"large/mixed": 0.0040619,
+					"large/nested": 0.004002316666666667,
+					"large/numbers": 0.008737333333333333,
+					"large/strings": 0.0016876666666666667,
+					"large/tables": 0.0040686,
+					"large/unicode": 0.005372249999999999
+				},
+				"relative": {
+					"small": 1.0,
+					"large": 1.0
+				}
+			}
+		},
+		{
+			"name": "toml++",
+			"version": "v3.5.2",
+			"language": "C++",
+			"toolchain": "Clang 22.1.1",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.0001864583333333334,
+					"small/cargo-lock": 0.0007532037037037037,
+					"small/mixed": 0.0001630365853658536,
+					"small/nested": 0.00027599315068493153,
+					"small/numbers": 0.00017795575221238942,
+					"small/strings": 4.014545758183048e-05,
+					"small/tables": 0.0001489629629629629,
+					"small/unicode": 0.00014363571428571432,
+					"large/mixed": 0.008371,
+					"large/nested": 0.01353075,
+					"large/numbers": 0.010159000000000001,
+					"large/strings": 0.0027706875,
+					"large/tables": 0.008738333333333334,
+					"large/unicode": 0.008337666666666667
+				},
+				"relative": {
+					"small": 0.6720294464134429,
+					"large": 0.7833840165690394
+				}
+			},
+			"format": {
+				"seconds": {
+					"small/bundled": 7.50486891385768e-05,
+					"small/cargo-lock": 0.0002536518987341773,
+					"small/mixed": 8.493432203389835e-05,
+					"small/nested": 9.510900473933638e-05,
+					"small/numbers": 0.00023651176470588232,
+					"small/strings": 2.9302342606149442e-05,
+					"small/tables": 7.727192604692602e-05,
+					"small/unicode": 7.992043027888452e-05,
+					"large/mixed": 0.0052466249999999996,
+					"large/nested": 0.00544125,
+					"large/numbers": 0.015588250000000001,
+					"large/strings": 0.001994818181818182,
+					"large/tables": 0.00514125,
+					"large/unicode": 0.0061195
+				},
+				"relative": {
+					"small": 0.6613358731872139,
+					"large": 0.7566131802900067
+				}
+			}
+		},
+		{
+			"name": "teptris",
+			"version": "0.3.43",
+			"language": "C",
+			"toolchain": "Clang 22.1.1",
+			"parse": {
+				"seconds": {
+					"small/bundled": 3.2682461429379443e-05,
+					"small/cargo-lock": 0.00016938235294117594,
+					"small/mixed": 5.225718015665801e-05,
+					"small/nested": 5.399326145552555e-05,
+					"small/numbers": 4.3987488889747354e-05,
+					"small/strings": 0.00010108838383838444,
+					"small/tables": 5.319002553755865e-05,
+					"small/unicode": 6.901215191373251e-05,
+					"large/mixed": 0.003913833333333348,
+					"large/nested": 0.0033729166666666708,
+					"large/numbers": 0.003339571428571428,
+					"large/strings": 0.005366499999999996,
+					"large/tables": 0.004072299999999996,
+					"large/unicode": 0.004725400000000007
+				},
+				"relative": {
+					"small": 1.8823584287399122,
+					"large": 1.508684714018572
+				}
+			},
+			"format": {
+				"seconds": {
+					"small/bundled": 1.989648569252489e-05,
+					"small/cargo-lock": 9.010810810810828e-05,
+					"small/mixed": 2.128673017964024e-05,
+					"small/nested": 3.8507692307692445e-05,
+					"small/numbers": 4.174166666666659e-05,
+					"small/strings": 1.6472850326237768e-05,
+					"small/tables": 2.0032114324993442e-05,
+					"small/unicode": 1.6657513636029647e-05,
+					"large/mixed": 0.001623076923076928,
+					"large/nested": 0.002690124999999998,
+					"large/numbers": 0.003086142857142863,
+					"large/strings": 0.0010195500000000023,
+					"large/tables": 0.0016615384615384665,
+					"large/unicode": 0.0014618571428571337
+				},
+				"relative": {
+					"small": 2.2736737484981564,
+					"large": 2.322697584908572
+				}
+			}
+		},
+		{
+			"name": "tomlc17",
+			"version": "R261116",
+			"language": "C",
+			"toolchain": "Clang 22.1.1",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.0001311437908496732,
+					"small/cargo-lock": 0.0006731833333333333,
+					"small/mixed": 0.00013152491830065361,
+					"small/nested": 0.0002386428571428572,
+					"small/numbers": 0.0002070515463917525,
+					"small/strings": 6.215062111801234e-05,
+					"small/tables": 0.0001352835343732995,
+					"small/unicode": 0.00011399999999999998,
+					"large/mixed": 0.007732,
+					"large/nested": 0.011549750000000001,
+					"large/numbers": 0.0126915,
+					"large/strings": 0.003558,
+					"large/tables": 0.017223250000000002,
+					"large/unicode": 0.007547
+				},
+				"relative": {
+					"small": 0.7210580659349661,
+					"large": 0.6840130457403603
+				}
+			}
+		},
+		{
+			"name": "toml-rs",
+			"version": "1.2.3",
+			"language": "Rust",
+			"toolchain": "rustc 1.98.0",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.000261649350649351,
+					"small/cargo-lock": 0.0009277954545454546,
+					"small/mixed": 0.000243626506024098,
+					"small/nested": 0.00044872222222221993,
+					"small/numbers": 0.000242614457831326,
+					"small/strings": 6.552941176470565e-05,
+					"small/tables": 0.00023348255813953602,
+					"small/unicode": 0.00018691688300449957,
+					"large/mixed": 0.013950749999999998,
+					"large/nested": 0.047568,
+					"large/numbers": 0.015766000000000002,
+					"large/strings": 0.004512099999999996,
+					"large/tables": 0.017502249999999997,
+					"large/unicode": 0.012560000000000002
+				},
+				"relative": {
+					"small": 0.4649089548014479,
+					"large": 0.4158727655406138
+				}
+			},
+			"format": {
+				"seconds": {
+					"small/bundled": 0.00013841379310344679,
+					"small/cargo-lock": 0.0002438975903614446,
+					"small/mixed": 0.00012818789808917183,
+					"small/nested": 0.00012913225806451578,
+					"small/numbers": 9.27106481481484e-05,
+					"small/strings": 6.1015243902439584e-05,
+					"small/tables": 0.00010751030705537241,
+					"small/unicode": 0.00010814847428073123,
+					"large/mixed": 0.017905499999999998,
+					"large/nested": 0.0183875,
+					"large/numbers": 0.015456250000000005,
+					"large/strings": 0.007703000000000015,
+					"large/tables": 0.014455999999999997,
+					"large/unicode": 0.01560125
+				},
+				"relative": {
+					"small": 0.533394806083034,
+					"large": 0.289826299999739
+				}
+			}
+		},
+		{
+			"name": "smol-toml",
+			"version": "1.9.1",
+			"language": "JavaScript",
+			"toolchain": "Node.js 24.24.0",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.0002766095890410961,
+					"small/cargo-lock": 0.0008058715384615365,
+					"small/mixed": 0.00023296364608393368,
+					"small/nested": 0.0003168412698412699,
+					"small/numbers": 0.0002842731388329981,
+					"small/strings": 9.577272727272791e-05,
+					"small/tables": 0.0002108517543859674,
+					"small/unicode": 0.00017747787610619453,
+					"large/mixed": 0.020744000000000026,
+					"large/nested": 0.025861499999999978,
+					"large/numbers": 0.02095774999999999,
+					"large/strings": 0.005334999999999987,
+					"large/tables": 0.011802749999999975,
+					"large/unicode": 0.015157500000000008
+				},
+				"relative": {
+					"small": 0.47039629740965433,
+					"large": 0.41355870692007796
+				}
+			},
+			"format": {
+				"seconds": {
+					"small/bundled": 0.00026911333333333334,
+					"small/cargo-lock": 0.0008372499999999986,
+					"small/mixed": 0.00028319014084507226,
+					"small/nested": 0.00024906790123456533,
+					"small/numbers": 0.00013855862068965516,
+					"small/strings": 5.0183165829146087e-05,
+					"small/tables": 0.0002577371794871805,
+					"small/unicode": 0.00021728962131837415,
+					"large/mixed": 0.014121500000000026,
+					"large/nested": 0.015591499999999998,
+					"large/numbers": 0.014090249999999999,
+					"large/strings": 0.00306942857142857,
+					"large/tables": 0.015576999999999999,
+					"large/unicode": 0.014088749999999997
+				},
+				"relative": {
+					"small": 0.28103663184992667,
+					"large": 0.36858221009627096
+				}
+			}
+		},
+		{
+			"name": "tomllib",
+			"version": "3.15.3",
+			"language": "Python",
+			"toolchain": "Python 3.15.3",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.0021757000000000247,
+					"small/cargo-lock": 0.010637499999999998,
+					"small/mixed": 0.0019431818181818263,
+					"small/nested": 0.003099142857142848,
+					"small/numbers": 0.0024602777777777817,
+					"small/strings": 0.0007021034482758646,
+					"small/tables": 0.0018207272727272668,
+					"small/unicode": 0.0015791538461538464,
+					"large/mixed": 0.08787,
+					"large/nested": 0.15504050000000003,
+					"large/numbers": 0.12757400000000002,
+					"large/strings": 0.040829000000000004,
+					"large/tables": 0.09307400000000002,
+					"large/unicode": 0.08193
+				},
+				"relative": {
+					"small": 0.05253855541440711,
+					"large": 0.06803961422102982
+				}
+			}
+		},
+		{
+			"name": "rtoml",
+			"version": "0.14.0",
+			"language": "Python (Rust)",
+			"toolchain": "Python 3.15.3",
+			"parse": {
+				"seconds": {
+					"small/bundled": 0.0003188571428571427,
+					"small/cargo-lock": 0.0011825294117647047,
+					"small/mixed": 0.0002990447761194038,
+					"small/nested": 0.0005596388888888861,
+					"small/numbers": 0.0002805486111111136,
+					"small/strings": 0.00010308243457573197,
+					"small/tables": 0.0002840422535211268,
+					"small/unicode": 0.0002524874999999982,
+					"large/mixed": 0.016221999999999986,
+					"large/nested": 0.0403375,
+					"large/numbers": 0.016841000000000023,
+					"large/strings": 0.006011124999999978,
+					"large/tables": 0.017731999999999998,
+					"large/unicode": 0.015727250000000012
+				},
+				"relative": {
+					"small": 0.36383181655604185,
+					"large": 0.37776228323695665
+				}
+			},
+			"format": {
+				"seconds": {
+					"small/bundled": 9.966417910447765e-05,
+					"small/cargo-lock": 0.0006177272727272724,
+					"small/mixed": 0.00011522126436781728,
+					"small/nested": 0.0001842844036697251,
+					"small/numbers": 8.609656652360449e-05,
+					"small/strings": 7.84803921568627e-05,
+					"small/tables": 0.00010388860103626936,
+					"small/unicode": 0.00010941256830601221,
+					"large/mixed": 0.006095624999999993,
+					"large/nested": 0.009107999999999996,
+					"large/numbers": 0.005493375000000009,
+					"large/strings": 0.004663200000000001,
+					"large/tables": 0.006325000000000004,
+					"large/unicode": 0.0064887500000000015
+				},
+				"relative": {
+					"small": 0.4704297437272007,
+					"large": 0.6691449779092243
+				}
+			}
+		}
+	],
+	"problems": [],
+	"harness": {
+		"method": "toml++ benchmarks/compare at marzer/tomlplusplus e2d7b8950b9dc68600c9b4ff6ed0496ffd4d6abc",
+		"rounds": 3,
+		"seconds_per_measurement": 0.5,
+		"min_group_length": 0.02,
+		"clock": "process CPU time, user+sys (C/C++ CLOCK_PROCESS_CPUTIME_ID / getrusage, Python process_time, Node process.cpuUsage, Rust getrusage)",
+		"drivers": "benchmarks/neutral/drivers (upstream drivers with selectable clock)",
+		"compiler": "Clang 22.1.1",
+		"compile_flags": {
+			"c_cxx_competitors": "Clang Release: -O3 -DNDEBUG -falign-functions=64 (upstream benchmarks/compare/cpp/CMakeLists.txt)",
+			"teptris_library": "cmake -DCMAKE_BUILD_TYPE=Release (-O3 -DNDEBUG -flto=thin, CMake IPO)",
+			"teptris_driver": "-std=c++17 -O3 -DNDEBUG -falign-functions=64 -flto=thin",
+			"toml_rs": "cargo --release, codegen-units=1, lto=true, panic=abort"
+		},
+		"pins": {
+			"tomlplusplus": {
+				"url": "https://github.com/marzer/tomlplusplus.git",
+				"tags": {
+					"v3.5.3": "e2d7b8950b9dc68600c9b4ff6ed0496ffd4d6abc",
+					"v3.5.2": "2a9b0e63044640a395b332620f55a31b0468c055"
+				}
+			},
+			"tomlc17": {
+				"url": "https://github.com/cktan/tomlc17.git",
+				"tag": "R261116",
+				"commit": "bfc5b9cd953daa07d095dc7e893954b2115ee8e0"
+			},
+			"cargo_lock": {
+				"url": "https://raw.githubusercontent.com/rust-lang/cargo/0.92.0/Cargo.lock",
+				"cargo": "0.92.0",
+				"bytes": 129501,
+				"sha256": "888bb3ef2974684c4831bc67097243d6c363540fe81dc93a54d5a071d6839937"
+			},
+			"toml-rs": "1.2.3",
+			"smol-toml": "1.9.1",
+			"rtoml": "0.14.0"
+		},
+		"teptris": {
+			"version": "0.3.43",
+			"commit": "cdb7a32ba15b1a62de5031634ae613717128d063",
+			"describe": "v0.3.43-1-gcdb7a32-dirty"
+		},
+		"platform": "macOS-14.1.1-arm64-arm-64bit-Mach-O",
+		"machine": "arm64",
+		"scheduling": "taskpolicy -a (macOS app QoS; builds and timed programs)",
+		"load_average_start": [
+			224.44,
+			292.7,
+			399.17
+		],
+		"load_average_end": [
+			276.47,
+			260.55,
+			344.02
+		],
+		"python": {
+			"executable": "/opt/homebrew/opt/python@3.15/bin/python3.15",
+			"version": "3.15.3"
+		},
+		"baseline": "toml++@v3.5.3",
+		"relative_to_prior_baseline": {
+			"parse": {
+				"toml++@v3.5.3": {
+					"small": 1.4880300340065522,
+					"large": 1.2765131517230417
+				},
+				"toml++@v3.5.2": {
+					"small": 1.0,
+					"large": 1.0
+				},
+				"teptris@0.3.43": {
+					"small": 2.8010058767303723,
+					"large": 1.925855879248223
+				},
+				"tomlc17@R261116": {
+					"small": 1.0729560583739064,
+					"large": 0.8731516488377044
+				},
+				"toml-rs@1.2.3": {
+					"small": 0.6917984878231492,
+					"large": 0.5308670546560265
+				},
+				"smol-toml@1.9.1": {
+					"small": 0.6999638184310443,
+					"large": 0.5279131283930544
+				},
+				"tomllib@3.15.3": {
+					"small": 0.07817894839995536,
+					"large": 0.08685346239130665
+				},
+				"rtoml@0.14.0": {
+					"small": 0.5413926703625527,
+					"large": 0.4822185227768999
+				}
+			},
+			"format": {
+				"toml++@v3.5.3": {
+					"small": 1.5120909670008413,
+					"large": 1.3216793284207715
+				},
+				"toml++@v3.5.2": {
+					"small": 1.0,
+					"large": 1.0
+				},
+				"teptris@0.3.43": {
+					"small": 3.4380015370110053,
+					"large": 3.069861384146509
+				},
+				"toml-rs@1.2.3": {
+					"small": 0.8065414681233212,
+					"large": 0.3830574295423321
+				},
+				"smol-toml@1.9.1": {
+					"small": 0.424952952416615,
+					"large": 0.4871474879078831
+				},
+				"rtoml@0.14.0": {
+					"small": 0.7113325660984209,
+					"large": 0.8843950850191955
+				}
+			}
+		},
+		"top_level_keys": {
+			"small/bundled": 13,
+			"small/cargo-lock": 2,
+			"small/mixed": 16,
+			"small/nested": 12,
+			"small/numbers": 14,
+			"small/strings": 7,
+			"small/tables": 35,
+			"small/unicode": 11,
+			"large/mixed": 583,
+			"large/nested": 506,
+			"large/numbers": 599,
+			"large/strings": 235,
+			"large/tables": 1826,
+			"large/unicode": 529
+		},
+		"fixtures": {
+			"small/bundled": {
+				"bytes": 26529,
+				"sha256": "6c4b3085bf74586c21c3b5e4b2e7e2544952dca6a204e6781a98c77784221eef"
+			},
+			"small/cargo-lock": {
+				"bytes": 129501,
+				"sha256": "888bb3ef2974684c4831bc67097243d6c363540fe81dc93a54d5a071d6839937"
+			},
+			"small/mixed": {
+				"bytes": 22115,
+				"sha256": "7356e08fbd563f30211260c24e84dfad30bc8ac5425d2356bd65e93384c62b0b"
+			},
+			"small/nested": {
+				"bytes": 21447,
+				"sha256": "9765d6f906d38537e2b610af893fe36519c73af6a19deab9adf664d248f1c6c3"
+			},
+			"small/numbers": {
+				"bytes": 20053,
+				"sha256": "4ff12ca4d5f467f1e7b78f84056002edcb7aece5010ac6bffe11cfa874b9f675"
+			},
+			"small/strings": {
+				"bytes": 20192,
+				"sha256": "11f953826d76476734d3779ab746d5e125b5bb585017491e7c9d9ccc57c2c629"
+			},
+			"small/tables": {
+				"bytes": 20094,
+				"sha256": "5c374ba91d5b20b838e96073d10ebfa080a99e450258a0afe7a5168fe4dec8cc"
+			},
+			"small/unicode": {
+				"bytes": 20172,
+				"sha256": "9300e22298179666c9021562b704d3e18f49c629286c255b6c2bff80443ff1f5"
+			},
+			"large/mixed": {
+				"bytes": 1000958,
+				"sha256": "c109f5832582343739830380d16e1a3383179ea6b36bb6c5f1beeea7917fbee7"
+			},
+			"large/nested": {
+				"bytes": 1000406,
+				"sha256": "1a09fd0b8ddcc9b744810d9e7ea3dddefba2743a0f861b298de73fa1aa346273"
+			},
+			"large/numbers": {
+				"bytes": 1003205,
+				"sha256": "ab0589ebd632fd1f380d38b5ef9ebc34361710f8187cad05a88303d72343e821"
+			},
+			"large/strings": {
+				"bytes": 1000525,
+				"sha256": "981c1690bd35259af19d7903e872558db507ef7a01d4cf75cb2d759ca5e95ab3"
+			},
+			"large/tables": {
+				"bytes": 1000186,
+				"sha256": "a89cfdb7064f5d4554dd6beaaa0fcfc1bbfba1958301727930a5727b563f9a56"
+			},
+			"large/unicode": {
+				"bytes": 1000228,
+				"sha256": "0edc60df86a92dfb213310ae462f6f268deef2f44fa019edf652fc5db70ee9a0"
+			}
+		}
+	}
+}

@@ -32,13 +32,17 @@ node/npm, and a Python >= 3.11 for tomllib):
     python3 benchmarks/neutral/run.py --only teptris --only toml++@v3.5.3
     python3 benchmarks/neutral/run.py --build-only     # build without measuring
     python3 benchmarks/neutral/run.py --seconds 0.5 --rounds 3
-    python3 benchmarks/neutral/run.py --taskpolicy     # macOS: app QoS per timed process
+    python3 benchmarks/neutral/run.py --cpu-time       # process CPU time, user+sys
+    python3 benchmarks/neutral/run.py --taskpolicy     # macOS: app QoS scheduling
 
-On a busy shared host, `--taskpolicy` wraps every measured program with
-`taskpolicy -a` (macOS app QoS) so each timed process is scheduled like a
-foreground benchmark rather than preempted by background work; the flag
-is applied identically to every implementation and recorded in the
-artifact. On a quiet host the recorded run does not need it.
+On a busy shared host, `--cpu-time` swaps the timing clock from wall time
+to process CPU time (user+sys: C/C++ CLOCK_PROCESS_CPUTIME_ID, Python
+process_time, Node process.cpuUsage, Rust getrusage), so descheduling
+does not enter the measurement; `drivers/` holds the upstream drivers
+with that clock switch. `--taskpolicy` wraps build and measured commands
+with `taskpolicy -a` (macOS app QoS; scheduling class only) so the run
+finishes promptly while the host is loaded, identically for every
+implementation. Both are recorded in the artifact.
 
 The recorded run's artifact is `benchmarks/neutral/results/`. Nothing in
 this harness writes to third-party repositories; competitor sources are
@@ -169,10 +173,11 @@ def log(message):
     print(message, file=sys.stderr, flush=True)
 
 
-def run(*command, cwd=None, timeout=None):
+def run(*command, cwd=None, timeout=None, env=None):
     try:
         result = subprocess.run(
-            [str(c) for c in command], capture_output=True, cwd=cwd, timeout=timeout
+            [str(c) for c in command], capture_output=True, cwd=cwd,
+            timeout=timeout, env=env,
         )
     except subprocess.TimeoutExpired:
         raise Error("timed out") from None
@@ -252,6 +257,39 @@ def write_if_changed(path, text):
         Path(path).write_text(text, encoding="utf-8")
 
 
+def file_fingerprint(path):
+    stat = Path(path).stat()
+    return [str(Path(path)), stat.st_mtime_ns, stat.st_size]
+
+
+def cached_run(build_root, key, steps, outputs, inputs, cwd=None, prefix=()):
+    """Run build steps unless the same commands on the same inputs already
+    produced the outputs (stamp under <build-dir>/stamps/)."""
+    steps = [[str(arg) for arg in step] for step in steps]
+    outputs = [Path(output) for output in outputs]
+    inputs = [Path(path) for path in inputs]
+    stamp_path = build_root / "stamps" / f"{key}.json"
+    stamp = {
+        "steps": steps,
+        "inputs": [file_fingerprint(path) for path in inputs],
+        "outputs": [str(output) for output in outputs],
+    }
+    try:
+        previous = json.loads(stamp_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = None
+    if previous == stamp and all(output.exists() for output in outputs):
+        log(f"up to date: {outputs[0]}")
+        return
+    for step in steps:
+        run(*prefix, *step, cwd=cwd)
+    for output in outputs:
+        if not output.exists():
+            raise Error(f"build did not produce {output}")
+    stamp_path.parent.mkdir(parents=True, exist_ok=True)
+    stamp_path.write_text(json.dumps(stamp, indent="\t") + "\n", encoding="utf-8")
+
+
 def compiler_id(cxx):
     first = run(cxx, "--version").splitlines()[0]
     match = re.search(r"(\d+\.\d+\.\d+)", first)
@@ -322,20 +360,22 @@ def host_cpu():
 # ------------------------------------------------------------ fixtures --
 
 
-def prepare_documents(build_root):
+def prepare_documents(build_root, prefix=()):
     src = ensure_checkout(
         build_root, "tomlplusplus-v3.5.3", TOMLPLUSPLUS_URL, "v3.5.3",
         TOMLPLUSPLUS_TAGS["v3.5.3"],
     )
     wd = build_root / "bin" / "write_documents"
     wd.parent.mkdir(parents=True, exist_ok=True)
-    run(
-        tool("clang++"), "-std=c++17", "-O2", "-o", wd,
-        src / "benchmarks" / "compare" / "cpp" / "write_documents.cpp",
+    wd_source = src / "benchmarks" / "compare" / "cpp" / "write_documents.cpp"
+    cached_run(
+        build_root, "write_documents",
+        [[tool("clang++"), "-std=c++17", "-O2", "-o", wd, wd_source]],
+        [wd], [wd_source, src / "benchmarks" / "documents.hpp"], prefix=prefix,
     )
     docs_dir = build_root / "documents"
     docs_dir.mkdir(parents=True, exist_ok=True)
-    run(wd, docs_dir)
+    run(*prefix, wd, docs_dir)
     copy_if_changed(
         src / "benchmarks" / "benchmark_data.toml",
         docs_dir / "small" / "bundled.toml",
@@ -365,13 +405,16 @@ def prepare_documents(build_root):
 
 class Builder:
     def __init__(self, build_root, harness_src, cxx, cc, compiler,
-                 python_override=None):
+                 python_override=None, cpu_time=False, prefix=()):
         self.build_root = build_root
         self.harness_src = harness_src
         self.cxx = cxx
         self.cc = cc
         self.compiler = compiler
         self.python_override = python_override
+        self.cpu_time = cpu_time
+        self.prefix = list(prefix)
+        self.drivers = HERE / "drivers"
         self.bin = build_root / "bin"
         self.bin.mkdir(parents=True, exist_ok=True)
         self._python = None
@@ -398,14 +441,17 @@ class Builder:
             return self.build_teptris()
         raise Error(f"unknown implementation kind: {kind}")
 
-    def _cxx_harness(self, out, source, includes):
+    def _cxx_harness(self, key, out, source, includes, inputs):
         command = [
             self.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-falign-functions=64",
         ]
         for include in includes:
             command += ["-I", str(include)]
         command += ["-o", str(out), str(source)]
-        run(*command)
+        cached_run(
+            self.build_root, key, [command], [out], [source, *inputs],
+            prefix=self.prefix,
+        )
 
     def build_tomlplusplus(self, tag):
         src = ensure_checkout(
@@ -413,10 +459,16 @@ class Builder:
             TOMLPLUSPLUS_TAGS[tag],
         )
         out = self.bin / f"tomlplusplus-{tag}"
+        if self.cpu_time:
+            source = self.drivers / "tomlplusplus.cpp"
+            includes = [self.drivers, src / "include"]
+            harness = self.drivers / "harness.hpp"
+        else:
+            source = src / "benchmarks" / "compare" / "cpp" / "tomlplusplus.cpp"
+            includes = [src / "include"]
+            harness = src / "benchmarks" / "compare" / "cpp" / "harness.hpp"
         self._cxx_harness(
-            out,
-            src / "benchmarks" / "compare" / "cpp" / "tomlplusplus.cpp",
-            [src / "include"],
+            f"tomlplusplus-{tag}", out, source, includes, [harness]
         )
         return Program("toml++", tag, "C++", [str(out)], self.compiler, True)
 
@@ -425,38 +477,60 @@ class Builder:
             self.build_root, "tomlc17", TOMLC17_URL, TOMLC17_TAG, TOMLC17_COMMIT
         )
         cpp_dir = self.harness_src / "benchmarks" / "compare" / "cpp"
+        if self.cpu_time:
+            cpp_source = self.drivers / "tomlc17.cpp"
+            cpp_includes = [self.drivers, src / "src"]
+            harness = self.drivers / "harness.hpp"
+        else:
+            cpp_source = cpp_dir / "tomlc17.cpp"
+            cpp_includes = [src / "src", cpp_dir]
+            harness = cpp_dir / "harness.hpp"
         obj_c = self.build_root / "obj" / "tomlc17.o"
         obj_cpp = self.build_root / "obj" / "tomlc17_bench.o"
         obj_c.parent.mkdir(parents=True, exist_ok=True)
-        run(
-            self.cc, "-std=c11", "-O3", "-DNDEBUG", "-falign-functions=64",
-            "-I", src / "src", "-c", src / "src" / "tomlc17.c", "-o", obj_c,
-        )
-        run(
-            self.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-falign-functions=64",
-            "-I", src / "src", "-I", cpp_dir, "-c", cpp_dir / "tomlc17.cpp",
-            "-o", obj_cpp,
-        )
         out = self.bin / "tomlc17"
-        run(self.cxx, "-o", out, obj_cpp, obj_c)
+        cpp_flags = [
+            self.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-falign-functions=64",
+        ]
+        for include in cpp_includes:
+            cpp_flags += ["-I", str(include)]
+        steps = [
+            [
+                self.cc, "-std=c11", "-O3", "-DNDEBUG",
+                "-falign-functions=64", "-I", src / "src", "-c",
+                src / "src" / "tomlc17.c", "-o", obj_c,
+            ],
+            [*cpp_flags, "-c", cpp_source, "-o", obj_cpp],
+            [self.cxx, "-o", out, obj_cpp, obj_c],
+        ]
+        cached_run(
+            self.build_root, "tomlc17", steps, [obj_c, obj_cpp, out],
+            [src / "src" / "tomlc17.c", cpp_source, harness],
+            prefix=self.prefix,
+        )
         return Program("tomlc17", TOMLC17_TAG, "C", [str(out)], self.compiler, False)
 
     def build_toml_rs(self):
         directory = self.build_root / "rust"
         (directory / "src").mkdir(parents=True, exist_ok=True)
-        copy_if_changed(
-            self.harness_src / "benchmarks" / "compare" / "rust" / "main.rs",
-            directory / "src" / "main.rs",
+        main_rs = (
+            self.drivers / "main.rs" if self.cpu_time
+            else self.harness_src / "benchmarks" / "compare" / "rust" / "main.rs"
         )
+        copy_if_changed(main_rs, directory / "src" / "main.rs")
         write_if_changed(
             directory / "Cargo.toml",
             '[package]\nname = "benchmark"\nedition = "2021"\n\n'
             f'[dependencies]\ntoml = "={TOML_RS_VERSION}"\n\n'
             '[profile.release]\ncodegen-units = 1\nlto = true\npanic = "abort"\n',
         )
-        run(
-            tool("cargo"), "build", "--release", "--target-dir",
-            directory / "target", cwd=directory,
+        binary = directory / "target" / "release" / "benchmark"
+        cached_run(
+            self.build_root, "toml-rs",
+            [[tool("cargo"), "build", "--release", "--target-dir",
+              directory / "target"]],
+            [binary], [directory / "src" / "main.rs", directory / "Cargo.toml"],
+            cwd=directory, prefix=self.prefix,
         )
         compiler = " ".join(run(tool("rustc"), "--version").split()[:2])
         return Program(
@@ -468,13 +542,18 @@ class Builder:
     def build_smol_toml(self):
         directory = self.build_root / "js"
         directory.mkdir(parents=True, exist_ok=True)
-        copy_if_changed(
-            self.harness_src / "benchmarks" / "compare" / "javascript" / "main.mjs",
-            directory / "main.mjs",
+        main_mjs = (
+            self.drivers / "main.mjs" if self.cpu_time
+            else self.harness_src / "benchmarks" / "compare" / "javascript" / "main.mjs"
         )
-        run(
-            tool("npm"), "install", "--ignore-scripts", "--no-audit", "--no-fund",
-            "--prefix", directory, f"smol-toml@{SMOL_TOML_VERSION}",
+        copy_if_changed(main_mjs, directory / "main.mjs")
+        cached_run(
+            self.build_root, "smol-toml",
+            [[tool("npm"), "install", "--ignore-scripts", "--no-audit",
+              "--no-fund", "--prefix", directory,
+              f"smol-toml@{SMOL_TOML_VERSION}"]],
+            [directory / "node_modules" / "smol-toml" / "package.json"],
+            [directory / "main.mjs"], prefix=self.prefix,
         )
         node = tool("node")
         runtime = "Node.js " + run(node, "--version").strip().removeprefix("v")
@@ -486,10 +565,11 @@ class Builder:
     def _python_dir(self):
         directory = self.build_root / "python"
         directory.mkdir(parents=True, exist_ok=True)
-        copy_if_changed(
-            self.harness_src / "benchmarks" / "compare" / "python" / "main.py",
-            directory / "main.py",
+        main_py = (
+            self.drivers / "main.py" if self.cpu_time
+            else self.harness_src / "benchmarks" / "compare" / "python" / "main.py"
         )
+        copy_if_changed(main_py, directory / "main.py")
         return directory
 
     def build_rtoml(self):
@@ -497,7 +577,7 @@ class Builder:
         directory = self._python_dir()
         if not (directory / "rtoml").is_dir():
             run(
-                python, "-m", "pip", "install", "--quiet",
+                *self.prefix, python, "-m", "pip", "install", "--quiet",
                 "--disable-pip-version-check", "--target", directory,
                 f"rtoml=={RTOML_VERSION}",
             )
@@ -518,21 +598,32 @@ class Builder:
 
     def build_teptris(self):
         build_dir = self.build_root / "teptris"
-        run(
-            tool("cmake"), "-S", REPO, "-B", build_dir,
-            "-DCMAKE_BUILD_TYPE=Release",
-            f"-DCMAKE_C_COMPILER={self.cc}",
-            f"-DCMAKE_CXX_COMPILER={self.cxx}",
-            "-DBUILD_TESTING=OFF", "-DTEPTRIS_BUILD_CLI=OFF",
-            "-DTEPTRIS_BUILD_BENCHMARKS=OFF",
-        )
-        run(tool("cmake"), "--build", build_dir, "-j", str(os.cpu_count() or 4))
         out = self.bin / "teptris_bench"
-        run(
-            self.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-falign-functions=64",
-            "-flto=thin", "-I", REPO / "src" / "include",
-            "-o", out, HERE / "teptris_bench.cpp",
-            build_dir / "src" / "libteptris.a",
+        library = build_dir / "src" / "libteptris.a"
+        driver = HERE / "teptris_bench.cpp"
+        inputs = [
+            REPO / "CMakeLists.txt", driver,
+            *sorted(p for p in (REPO / "src").rglob("*") if p.is_file()),
+        ]
+        steps = [
+            [
+                tool("cmake"), "-S", REPO, "-B", build_dir,
+                "-DCMAKE_BUILD_TYPE=Release",
+                f"-DCMAKE_C_COMPILER={self.cc}",
+                f"-DCMAKE_CXX_COMPILER={self.cxx}",
+                "-DBUILD_TESTING=OFF", "-DTEPTRIS_BUILD_CLI=OFF",
+                "-DTEPTRIS_BUILD_BENCHMARKS=OFF",
+            ],
+            [tool("cmake"), "--build", build_dir, "-j", str(os.cpu_count() or 4)],
+            [
+                self.cxx, "-std=c++17", "-O3", "-DNDEBUG",
+                "-falign-functions=64", "-flto=thin", "-I",
+                REPO / "src" / "include", "-o", out, driver, library,
+            ],
+        ]
+        cached_run(
+            self.build_root, "teptris", steps, [out, library], inputs,
+            prefix=self.prefix,
         )
         version_h = (REPO / "src" / "include" / "teptris" / "version.h").read_text(
             encoding="utf-8"
@@ -567,19 +658,23 @@ def typical_seconds(samples):
     return median(averages)
 
 
-def measure(command, operation, path, seconds):
+def measure(command, operation, path, seconds, env=None):
     output = run(
-        *command, operation, path, str(seconds), timeout=seconds + TIMEOUT
+        *command, operation, path, str(seconds), timeout=seconds + TIMEOUT,
+        env=env,
     ).split()
     if len(output) < 2:
         raise Error("no timing samples")
     return int(output[0]), typical_seconds(float(sample) for sample in output[1:])
 
 
-def measure_all(programs, documents, operations, seconds, rounds):
+def measure_all(programs, documents, operations, seconds, rounds,
+                cpu_time=False):
     results = {}
     failures = {}
     key_counts = {document: {} for document in documents}
+    env = os.environ.copy()
+    env["NEUTRAL_BENCH_CPU_TIME"] = "1" if cpu_time else "0"
     measurements = [
         (operation, document) for operation in operations for document in documents
     ]
@@ -595,7 +690,7 @@ def measure_all(programs, documents, operations, seconds, rounds):
                 continue
             try:
                 count, duration = measure(
-                    program.command, operation, document.path, seconds
+                    program.command, operation, document.path, seconds, env
                 )
                 key_counts[document][label] = count
                 results[key] = min(duration, results.get(key, duration))
@@ -859,10 +954,19 @@ def main():
     )
     parser.add_argument(
         "--taskpolicy", action="store_true",
-        help="macOS: wrap each measured program with `taskpolicy -a` (app "
-             "QoS), identically for every implementation, so a busy shared "
-             "host schedules the timed process like a foreground benchmark "
-             "instead of preempting it; on a quiet host it changes nothing",
+        help="macOS: wrap build and measured commands with `taskpolicy -a` "
+             "(app QoS; scheduling class only), identically for every "
+             "implementation, so a busy shared host schedules them like a "
+             "foreground benchmark; on a quiet host it changes nothing",
+    )
+    parser.add_argument(
+        "--cpu-time", action="store_true",
+        help="measure process CPU time, user+sys (C/C++ "
+             "CLOCK_PROCESS_CPUTIME_ID, Python process_time, Node "
+             "process.cpuUsage, Rust getrusage) instead of wall time, using "
+             "the adapted drivers in drivers/; excludes descheduling on a "
+             "contended host. Loop, rounds and statistics stay the upstream "
+             "protocol's",
     )
     args = parser.parse_args()
 
@@ -870,15 +974,24 @@ def main():
     build_root.mkdir(parents=True, exist_ok=True)
     selection = resolve_selection(args.only)
 
+    prefix = []
+    scheduling = "default"
+    if args.taskpolicy:
+        if platform.system() != "Darwin" or not shutil.which("taskpolicy"):
+            sys.exit("error: --taskpolicy is macOS-only (taskpolicy not found)")
+        prefix = [tool("taskpolicy"), "-a"]
+        scheduling = "taskpolicy -a (macOS app QoS; builds and timed programs)"
+
     try:
         cxx = tool("clang++")
         cc = tool("clang")
         compiler = compiler_id(cxx)
 
         log("preparing documents (upstream toml++ write_documents + pins)")
-        harness_src, documents = prepare_documents(build_root)
+        harness_src, documents = prepare_documents(build_root, prefix)
         builder = Builder(
-            build_root, harness_src, cxx, cc, compiler, args.python
+            build_root, harness_src, cxx, cc, compiler, args.python,
+            cpu_time=args.cpu_time, prefix=prefix,
         )
 
         programs = {}
@@ -898,24 +1011,18 @@ def main():
         print(f"documents: {build_root / 'documents'}")
         return 0
 
-    scheduling = "default"
-    if args.taskpolicy:
-        if platform.system() != "Darwin" or not shutil.which("taskpolicy"):
-            sys.exit("error: --taskpolicy is macOS-only (taskpolicy not found)")
-        taskpolicy = tool("taskpolicy")
+    if prefix:
         programs = {
-            label: program._replace(
-                command=[taskpolicy, "-a", *program.command]
-            )
+            label: program._replace(command=[*prefix, *program.command])
             for label, program in programs.items()
         }
-        scheduling = "taskpolicy -a (macOS app QoS)"
 
     operations = list(OPERATIONS)
     load_start = [round(x, 2) for x in os.getloadavg()]
     try:
         results, problems, key_counts = measure_all(
-            programs, documents, operations, args.seconds, args.rounds
+            programs, documents, operations, args.seconds, args.rounds,
+            args.cpu_time,
         )
     except Error as err:
         sys.exit(f"error: {err}")
@@ -965,6 +1072,18 @@ def main():
         "rounds": args.rounds,
         "seconds_per_measurement": args.seconds,
         "min_group_length": MIN_GROUP_LENGTH,
+        "clock": (
+            "process CPU time, user+sys (C/C++ CLOCK_PROCESS_CPUTIME_ID / "
+            "getrusage, Python process_time, Node process.cpuUsage, Rust "
+            "getrusage)"
+            if args.cpu_time
+            else "wall (steady_clock / perf_counter / performance.now / Instant)"
+        ),
+        "drivers": (
+            "benchmarks/neutral/drivers (upstream drivers with selectable clock)"
+            if args.cpu_time
+            else "upstream v3.5.3 drivers (unmodified)"
+        ),
         "compiler": compiler,
         "compile_flags": {
             "c_cxx_competitors": (
@@ -1017,7 +1136,8 @@ def main():
     if artifact is None:
         today = datetime.now().strftime("%Y-%m-%d")
         slug = re.sub(r"[^a-z0-9]+", "-", host_cpu().lower()).strip("-")
-        artifact = HERE / "results" / f"{today}-{slug}.json"
+        suffix = "-cputime" if args.cpu_time else ""
+        artifact = HERE / "results" / f"{today}-{slug}{suffix}.json"
     artifact.parent.mkdir(parents=True, exist_ok=True)
     payload = to_json(
         documents, programs, operations, results, problems, key_counts, meta

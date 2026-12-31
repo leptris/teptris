@@ -10,20 +10,67 @@
  * Prints the top-level key count on the first line, then one timing
  * sample per line in seconds. The timing loop mirrors upstream
  * harness.hpp: steady_clock, run until `seconds` elapsed, at least one
- * sample. `parse` parses + frees each iteration; `format` parses once
- * (untimed) and emits canonical TOML each iteration, freeing the
- * returned buffer inside the timed region.
+ * sample; with NEUTRAL_BENCH_CPU_TIME=1 the clock is process CPU time
+ * (CLOCK_PROCESS_CPUTIME_ID = user+sys, getrusage fallback) so
+ * descheduling on a contended host is excluded. `parse` parses + frees
+ * each iteration; `format` parses once (untimed) and emits canonical
+ * TOML each iteration, freeing the returned buffer inside the timed
+ * region.
  */
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#include <time.h>
+#endif
 
 #include "teptris/teptris.h"
 
 namespace {
+
+bool cpu_time_enabled()
+{
+    const char *value = std::getenv("NEUTRAL_BENCH_CPU_TIME");
+    return value != nullptr && value[0] != '\0' && value[0] != '0';
+}
+
+double cpu_seconds_now()
+{
+#if !defined(_WIN32) && defined(CLOCK_PROCESS_CPUTIME_ID)
+    struct timespec ts;
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) == 0) {
+        return static_cast<double>(ts.tv_sec) +
+               static_cast<double>(ts.tv_nsec) * 1e-9;
+    }
+#endif
+#if !defined(_WIN32)
+    struct rusage usage;
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        return static_cast<double>(usage.ru_utime.tv_sec) +
+               static_cast<double>(usage.ru_utime.tv_usec) * 1e-6 +
+               static_cast<double>(usage.ru_stime.tv_sec) +
+               static_cast<double>(usage.ru_stime.tv_usec) * 1e-6;
+    }
+#endif
+    return static_cast<double>(std::clock()) /
+           static_cast<double>(CLOCKS_PER_SEC);
+}
+
+double seconds_now(bool cpu_time)
+{
+    if (cpu_time) {
+        return cpu_seconds_now();
+    }
+    using clock = std::chrono::steady_clock;
+    return std::chrono::duration<double>{clock::now().time_since_epoch()}
+        .count();
+}
 
 bool read_file(const char *path, std::string &out)
 {
@@ -89,13 +136,12 @@ int main(int argc, char **argv)
     const size_t top_keys =
         teptris_node_table_length(teptris_document_root(document));
 
-    using clock = std::chrono::steady_clock;
-    using seconds = std::chrono::duration<double>;
+    const bool cpu_time = cpu_time_enabled();
     std::vector<double> samples;
     bool failed = false;
-    const auto start = clock::now();
+    const double start = seconds_now(cpu_time);
     do {
-        const auto before = clock::now();
+        const double before = seconds_now(cpu_time);
         if (format) {
             char *buf = nullptr;
             size_t len = 0;
@@ -113,8 +159,8 @@ int main(int argc, char **argv)
         if (failed) {
             break;
         }
-        samples.push_back(seconds{clock::now() - before}.count());
-    } while (seconds{clock::now() - start}.count() < limit);
+        samples.push_back(seconds_now(cpu_time) - before);
+    } while (seconds_now(cpu_time) - start < limit);
 
     if (failed) {
         std::fprintf(stderr, "teptris: %s failed\n", argv[1]);

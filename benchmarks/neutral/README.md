@@ -12,6 +12,11 @@ The upstream sources are pinned to **marzer/tomlplusplus v3.5.3**
 `benchmarks/compare/cpp/write_documents.cpp` + `benchmarks/documents.hpp`
 (fixtures), and each language's upstream driver (`cpp/tomlplusplus.cpp`,
 `cpp/tomlc17.cpp`, `rust/main.rs`, `javascript/main.mjs`, `python/main.py`).
+The default timing clock is upstream's wall clock. `--cpu-time` selects
+process CPU time instead, through the adapted drivers in `drivers/`
+(upstream v3.5.3 drivers plus a clock switch keyed on
+`NEUTRAL_BENCH_CPU_TIME=1`); the CLI, loop, rounds and statistics are
+unchanged.
 
 ## Method (identical to upstream)
 
@@ -41,44 +46,64 @@ The upstream sources are pinned to **marzer/tomlplusplus v3.5.3**
   for all implementations. `teptris_bench.cpp` implements this contract
   for teptris (`teptris_parse`, `teptris_document_emit`,
   `teptris_node_table_length(teptris_document_root(doc))`).
+- **Timing clock**: wall time (`steady_clock` / `perf_counter` /
+  `performance.now` / `Instant`) by default, exactly as upstream. With
+  `--cpu-time` each sample is process CPU time (user+sys) — C/C++
+  `CLOCK_PROCESS_CPUTIME_ID` (`getrusage` fallback), Python
+  `time.process_time`, Node `process.cpuUsage()` (process-wide, so V8
+  worker/GC threads count), Rust `getrusage(RUSAGE_SELF)` — and CPU
+  seconds replace wall seconds in the loop (`--seconds 0.5` = 0.5 CPU
+  seconds per measurement) and in MB/s. Descheduling on a contended host
+  does not enter the measurement. The adapted drivers in `drivers/` are
+  upstream's with this clock switch added.
 
 ## Pins
 
 | implementation | version | source / pin | build |
 | --- | --- | --- | --- |
-| toml++ | v3.5.3 | marzer/tomlplusplus `e2d7b895` | Clang Release `-O3 -DNDEBUG -falign-functions=64`, upstream `tomlplusplus.cpp` |
+| toml++ | v3.5.3 | marzer/tomlplusplus `e2d7b895` | Clang Release `-O3 -DNDEBUG -falign-functions=64`, upstream `tomlplusplus.cpp` (or `drivers/tomlplusplus.cpp`) |
 | toml++ | v3.5.2 | marzer/tomlplusplus `2a9b0e63` | same (prior baseline of the 2026-12-22 table) |
-| teptris | 0.3.43 | leptris/teptris `6c5d061` (tag v0.3.43) | CMake Release (`-O3 -DNDEBUG -flto=thin`); driver `-std=c++17 -O3 -DNDEBUG -falign-functions=64 -flto=thin` |
-| tomlc17 | R261116 | cktan/tomlc17 `bfc5b9cd` | Clang C11, upstream `tomlc17.cpp`; no formatter (parse only) |
-| toml-rs | 1.2.3 | crates.io `toml = "=1.2.3"` | cargo release, `codegen-units = 1`, `lto = true`, `panic = "abort"`, upstream `rust/main.rs` |
-| smol-toml | 1.9.1 | npm `smol-toml@1.9.1` | Node.js, upstream `javascript/main.mjs` with `integersAsBigInt: "asNeeded"` |
-| rtoml | 0.14.0 | PyPI `rtoml==0.14.0` | Python 3.15.3, upstream `python/main.py` |
-| tomllib | 3.15.3 | Python stdlib | Python 3.15.3, upstream `python/main.py`; no formatter (parse only) |
+| teptris | 0.3.43 | leptris/teptris `6c5d061` (tag v0.3.43) | CMake Release (`-O3 -DNDEBUG -flto=thin`); driver `-std=c++17 -O3 -DNDEBUG -falign-functions=64 -flto=thin` (`teptris_bench.cpp`) |
+| tomlc17 | R261116 | cktan/tomlc17 `bfc5b9cd` | Clang C11, upstream `tomlc17.cpp` (or `drivers/tomlc17.cpp`); no formatter (parse only) |
+| toml-rs | 1.2.3 | crates.io `toml = "=1.2.3"` | cargo release, `codegen-units = 1`, `lto = true`, `panic = "abort"`, upstream `rust/main.rs` (or `drivers/main.rs`) |
+| smol-toml | 1.9.1 | npm `smol-toml@1.9.1` | Node.js, upstream `javascript/main.mjs` (or `drivers/main.mjs`) with `integersAsBigInt: "asNeeded"` |
+| rtoml | 0.14.0 | PyPI `rtoml==0.14.0` | Python 3.15.3, upstream `python/main.py` (or `drivers/main.py`) |
+| tomllib | 3.15.3 | Python stdlib | Python 3.15.3, upstream `python/main.py` (or `drivers/main.py`); no formatter (parse only) |
 
 ## Recorded run
 
-Recorded run: **2026-12-31** (artifact `date` 2026-12-31T14:38:39Z),
-host **Apple M1 Max** (10 cores, macOS 14.1.1 / Darwin arm64), compiled with
-**Clang 22.1.1** (Homebrew LLVM), rustc 1.98.0, Node.js 24.24.0,
-Python 3.15.3. teptris: engine **0.3.43** (`6c5d061`, tag v0.3.43; this
-harness adds no engine changes). Command:
+**CPU-time measured, hosted on a contended machine (load 224, 2026-12-31,
+Apple M1 Max, Clang 22.1.1).** Artifact `date` 2026-12-31T15:11:25Z (local
+evening of 2026-12-31), host **Apple M1 Max** (10 cores, macOS 14.1.1 /
+Darwin arm64), compiled with **Clang 22.1.1** (Homebrew LLVM), rustc
+1.98.0, Node.js 24.24.0, Python 3.15.3. teptris: engine **0.3.43**
+(`6c5d061`, tag v0.3.43; this harness adds no engine changes). The
+artifact's `commit` is the harness branch commit `cdb7a32` on top of that
+tag. Command:
 
 ```sh
-python3 benchmarks/neutral/run.py --taskpolicy
+python3 benchmarks/neutral/run.py --cpu-time --taskpolicy
 ```
 
-The machine was shared and heavily loaded during the run (1-minute load
-average 660 at start, 599 at end). `--taskpolicy` wraps every measured
-program with `taskpolicy -a` (macOS app QoS), identically for every
-implementation, so each timed process is scheduled like a foreground
-benchmark instead of being preempted by background builds; it does not
-change the timed code. On a quiet host the flag can be omitted. Sanity
-check: toml++ v3.5.3 on `small/mixed` measured 0.10719 ms here against
-0.10756 ms in the upstream run published 2026-12-29 (0.3% apart).
+Each driver read process CPU time (user+sys) per sample, so descheduling
+does not enter the numbers. The host was shared with other workloads
+throughout the run (1-minute load average 224 at start, 276 at end;
+5-minute 293 -> 261); `--taskpolicy` (macOS app QoS, scheduling class
+only) wrapped build and measured commands identically for every
+implementation so the run finished in reasonable wall time (the 84
+operation/document measurement points took about 6 minutes of wall time) —
+with `--cpu-time` it cannot change the counted time. Wall-clock and load
+averages are recorded in the artifact (`harness.clock`,
+`harness.drivers`, `harness.scheduling`, `harness.load_average_*`).
 
-All eight implementations reported the same top-level key count on all 14
-documents (`problems: []`), recorded under `harness.top_level_keys` in the
-artifact.
+Sanity checks: (a) toml++ v3.5.3 on `small/mixed` parses in 0.10832 ms
+here against 0.10756 ms in the upstream published run (0.7% apart); (b)
+the same host's upstream-clock wall run
+(`results/2026-12-31-apple-m1-max-wall.json`, plain wall clock under
+`taskpolicy -a`) reads 1.95x/1.55x parse and 2.32x/2.33x format for
+teptris vs toml++ v3.5.3 — the CPU-time run reads 1.88x/1.51x and
+2.27x/2.32x; (c) all eight implementations report the same top-level key
+count on all 14 documents (`problems: []`, `harness.top_level_keys`).
 
 ## Reproduce
 
@@ -92,24 +117,29 @@ python3 benchmarks/neutral/run.py
 
 The first run clones the pinned competitor sources into `build-neutral/`
 (gitignored), builds everything, generates and verifies the fixtures, then
-measures. Later runs reuse the build directory (incremental). Options:
+measures. Builds are cached under `build-neutral/stamps/` (a step is
+skipped when its command and input fingerprints are unchanged, so
+`--build-only` followed by a measurement run reuses the binaries). Options:
 
 ```sh
 # quick subset (first implementation is the baseline)
 python3 benchmarks/neutral/run.py --only teptris --only toml++@v3.5.3
 # build only, no measurement
 python3 benchmarks/neutral/run.py --build-only
-# macOS: app QoS per timed process (used on the shared host for the recorded run)
+# process CPU time (user+sys) instead of wall clock (recorded run)
+python3 benchmarks/neutral/run.py --cpu-time
+# macOS: taskpolicy -a for build and measured commands (scheduling only)
 python3 benchmarks/neutral/run.py --taskpolicy
 # choose the interpreter used for tomllib/rtoml
 python3 benchmarks/neutral/run.py --python /path/to/python3.15
 ```
 
-The artifact is `benchmarks/neutral/results/<date>-<cpu>.json` (override with
-`--json PATH`). It uses the upstream `benchmarks.json` schema
-(`date`, `commit`, `cpu`, `documents`, `implementations`,
-`problems`) plus a `harness` object with the pins, compile flags,
-fixture hashes, per-document top-level key counts, and load averages.
+The artifact is `benchmarks/neutral/results/<date>-<cpu>.json` for the
+wall clock (`-cputime` appended with `--cpu-time`; override with
+`--json PATH`). It uses the upstream `benchmarks.json` schema (`date`,
+`commit`, `cpu`, `documents`, `implementations`, `problems`) plus a
+`harness` object with the pins, clock, drivers, compile flags, fixture
+hashes, per-document top-level key counts, and load averages.
 
 ## Determinism
 
@@ -138,77 +168,87 @@ fixture hashes, per-document top-level key counts, and load averages.
 - **Timings vary.** Absolute MB/s depends on host and background load;
   the protocol's median-of-groups and best-of-3 rounds reduce short
   spikes, and relative speed (geometric mean vs the baseline) is the
-  comparable statistic. Compare numbers inside one recorded run.
+  comparable statistic. Compare numbers inside one recorded run. With
+  `--cpu-time`, CPU seconds are measured instead of wall seconds, which
+  removes scheduler contention but still varies with other host effects
+  (cache, memory bandwidth, CPU frequency).
 
 ## Results
+
+> **CPU-time measured, hosted on a contended machine (load 224, 2026-12-31,
+> Apple M1 Max, Clang 22.1.1).** Process CPU time (user+sys) per sample;
+> `python3 benchmarks/neutral/run.py --cpu-time --taskpolicy`. The
+> upstream-clock wall run on the same host is
+> `results/2026-12-31-apple-m1-max-wall.json` (teptris 1.95x/1.55x parse,
+> 2.32x/2.33x format vs toml++ v3.5.3).
 
 ### Relative speed vs toml++ v3.5.3 (baseline, geometric mean)
 
 | implementation | parse small | parse large | format small | format large |
 | --- | ---: | ---: | ---: | ---: |
-| teptris@0.3.43 | 1.95x | 1.55x | 2.32x | 2.33x |
+| teptris@0.3.43 | 1.88x | 1.51x | 2.27x | 2.32x |
 | toml++@v3.5.3 | 1.00x | 1.00x | 1.00x | 1.00x |
-| toml++@v3.5.2 | 0.68x | 0.80x | 0.66x | 0.76x |
-| tomlc17@R261116 | 0.73x | 0.70x | - | - |
-| toml-rs@1.2.3 | 0.47x | 0.41x | 0.53x | 0.30x |
-| rtoml@0.14.0 | 0.37x | 0.38x | 0.47x | 0.68x |
-| smol-toml@1.9.1 | 0.40x | 0.31x | 0.28x | 0.35x |
+| toml++@v3.5.2 | 0.67x | 0.78x | 0.66x | 0.76x |
+| tomlc17@R261116 | 0.72x | 0.68x | - | - |
+| toml-rs@1.2.3 | 0.46x | 0.42x | 0.53x | 0.29x |
+| smol-toml@1.9.1 | 0.47x | 0.41x | 0.28x | 0.37x |
+| rtoml@0.14.0 | 0.36x | 0.38x | 0.47x | 0.67x |
 | tomllib@3.15.3 | 0.05x | 0.07x | - | - |
 
-### Relative speed vs toml++ v3.5.2 (prior baseline, geometric mean)
+### Relative speed vs toml++ v3.5.2 (prior baseline of the 2026-12-22 table, geometric mean)
 
 | implementation | parse small | parse large | format small | format large |
 | --- | ---: | ---: | ---: | ---: |
-| teptris@0.3.43 | 2.89x | 1.93x | 3.50x | 3.06x |
-| toml++@v3.5.3 | 1.48x | 1.25x | 1.51x | 1.31x |
+| teptris@0.3.43 | 2.80x | 1.93x | 3.44x | 3.07x |
+| toml++@v3.5.3 | 1.49x | 1.28x | 1.51x | 1.32x |
 | toml++@v3.5.2 | 1.00x | 1.00x | 1.00x | 1.00x |
-| tomlc17@R261116 | 1.08x | 0.88x | - | - |
-| toml-rs@1.2.3 | 0.70x | 0.51x | 0.80x | 0.39x |
-| rtoml@0.14.0 | 0.55x | 0.47x | 0.70x | 0.89x |
-| smol-toml@1.9.1 | 0.60x | 0.39x | 0.41x | 0.45x |
+| tomlc17@R261116 | 1.07x | 0.87x | - | - |
+| toml-rs@1.2.3 | 0.69x | 0.53x | 0.81x | 0.38x |
+| smol-toml@1.9.1 | 0.70x | 0.53x | 0.42x | 0.49x |
+| rtoml@0.14.0 | 0.54x | 0.48x | 0.71x | 0.88x |
 | tomllib@3.15.3 | 0.08x | 0.09x | - | - |
 
 ### Upstream-format tables (MB/s; best of 3 rounds)
 
 | parse small, MB/s | language      | bundled | cargo-lock | mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
 | ----------------- | ------------- | ------: | ---------: | ----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
-| teptris@0.3.43    | C             |   828.3 |      761.0 | 430.9 |  399.0 |   481.7 |   200.0 |  388.4 |   302.9 |            1.95x |
-| toml++@v3.5.3     | C++           |   238.5 |      265.5 | 206.3 |   99.2 |   144.7 |   706.2 |  189.4 |   230.4 |            1.00x |
-| tomlc17@R261116   | C             |   199.0 |      190.6 | 169.5 |   88.8 |    95.9 |   326.4 |  145.8 |   177.4 |            0.73x |
-| toml++@v3.5.2     | C++           |   137.8 |      165.6 | 136.5 |   76.7 |   113.4 |   510.6 |  134.2 |   136.6 |            0.68x |
-| toml-rs@1.2.3     | Rust          |   101.6 |      139.8 |  90.8 |   45.1 |    83.9 |   311.0 |   87.7 |   110.3 |            0.47x |
-| smol-toml@1.9.1   | JavaScript    |    64.5 |      161.1 |  86.4 |   65.5 |    50.4 |   209.3 |   80.4 |    83.8 |            0.40x |
-| rtoml@0.14.0      | Python (Rust) |    82.9 |      109.5 |  73.4 |   38.2 |    72.5 |   198.3 |   72.3 |    80.2 |            0.37x |
-| tomllib@3.15.3    | Python        |    12.0 |       12.3 |  11.3 |    6.9 |     8.1 |    27.3 |   11.1 |    12.8 |            0.05x |
+| teptris@0.3.43    | C             |   811.7 |      764.5 | 423.2 |  397.2 |   455.9 |   199.7 |  377.8 |   292.3 |            1.88x |
+| toml++@v3.5.3     | C++           |   246.4 |      282.9 | 204.2 |  101.7 |   145.9 |   698.2 |  189.4 |   238.4 |            1.00x |
+| tomlc17@R261116   | C             |   202.3 |      192.4 | 168.1 |   89.9 |    96.9 |   324.9 |  148.5 |   176.9 |            0.72x |
+| toml++@v3.5.2     | C++           |   142.3 |      171.9 | 135.6 |   77.7 |   112.7 |   503.0 |  134.9 |   140.4 |            0.67x |
+| smol-toml@1.9.1   | JavaScript    |    95.9 |      160.7 |  94.9 |   67.7 |    70.5 |   210.8 |   95.3 |   113.7 |            0.47x |
+| toml-rs@1.2.3     | Rust          |   101.4 |      139.6 |  90.8 |   47.8 |    82.7 |   308.1 |   86.1 |   107.9 |            0.46x |
+| rtoml@0.14.0      | Python (Rust) |    83.2 |      109.5 |  74.0 |   38.3 |    71.5 |   195.9 |   70.7 |    79.9 |            0.36x |
+| tomllib@3.15.3    | Python        |    12.2 |       12.2 |  11.4 |    6.9 |     8.2 |    28.8 |   11.0 |    12.8 |            0.05x |
 
 | parse large, MB/s | language      | mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
 | ----------------- | ------------- | ----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
-| teptris@0.3.43    | C             | 252.0 |  282.0 |   289.4 |   184.0 |  240.0 |   208.7 |            1.55x |
-| toml++@v3.5.3     | C++           | 149.1 |   87.7 |   114.9 |   416.2 |  138.1 |   161.1 |            1.00x |
-| toml++@v3.5.2     | C++           | 117.4 |   71.3 |    97.2 |   352.9 |  107.0 |   117.9 |            0.80x |
-| tomlc17@R261116   | C             | 126.6 |   85.3 |    78.1 |   268.9 |   57.2 |   131.0 |            0.70x |
-| toml-rs@1.2.3     | Rust          |  67.3 |   18.9 |    59.6 |   213.8 |   48.7 |    78.2 |            0.41x |
-| rtoml@0.14.0      | Python (Rust) |  60.0 |   21.3 |    55.5 |   163.5 |   54.7 |    61.9 |            0.38x |
-| smol-toml@1.9.1   | JavaScript    |  28.6 |   26.1 |    45.1 |   177.8 |   71.0 |    31.2 |            0.31x |
-| tomllib@3.15.3    | Python        |  11.2 |    6.2 |     7.8 |    25.6 |   10.7 |    12.2 |            0.07x |
+| teptris@0.3.43    | C             | 255.7 |  296.6 |   300.4 |   186.4 |  245.6 |   211.7 |            1.51x |
+| toml++@v3.5.3     | C++           | 158.6 |   93.2 |   120.9 |   423.9 |  145.9 |   169.5 |            1.00x |
+| toml++@v3.5.2     | C++           | 119.6 |   73.9 |    98.8 |   361.1 |  114.5 |   120.0 |            0.78x |
+| tomlc17@R261116   | C             | 129.5 |   86.6 |    79.0 |   281.2 |   58.1 |   132.5 |            0.68x |
+| toml-rs@1.2.3     | Rust          |  71.7 |   21.0 |    63.6 |   221.7 |   57.1 |    79.6 |            0.42x |
+| smol-toml@1.9.1   | JavaScript    |  48.3 |   38.7 |    47.9 |   187.5 |   84.7 |    66.0 |            0.41x |
+| rtoml@0.14.0      | Python (Rust) |  61.7 |   24.8 |    59.6 |   166.4 |   56.4 |    63.6 |            0.38x |
+| tomllib@3.15.3    | Python        |  11.4 |    6.5 |     7.9 |    24.5 |   10.7 |    12.2 |            0.07x |
 
 | format small, MB/s | language      | bundled | cargo-lock |  mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
 | ------------------ | ------------- | ------: | ---------: | -----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
-| teptris@0.3.43     | C             |  1439.3 |     1439.6 | 1092.7 |  558.9 |   486.9 |  1228.3 | 1039.7 |  1225.4 |            2.32x |
-| toml++@v3.5.3      | C++           |   674.3 |      680.7 |  371.9 |  357.2 |   167.1 |   920.3 |  392.2 |   309.0 |            1.00x |
-| toml++@v3.5.2      | C++           |   360.9 |      512.8 |  265.6 |  225.9 |    83.5 |   695.7 |  260.6 |   255.5 |            0.66x |
-| toml-rs@1.2.3      | Rust          |   193.0 |      526.5 |  174.6 |  167.6 |   215.1 |   322.0 |  187.3 |   187.4 |            0.53x |
-| rtoml@0.14.0       | Python (Rust) |   270.5 |      208.7 |  190.8 |  117.1 |   232.8 |   256.9 |  191.0 |   178.6 |            0.47x |
-| smol-toml@1.9.1    | JavaScript    |   100.6 |      150.6 |   76.6 |   86.4 |   135.2 |   402.3 |   74.8 |    91.2 |            0.28x |
+| teptris@0.3.43     | C             |  1333.4 |     1437.2 | 1038.9 |  557.0 |   480.4 |  1225.8 | 1003.1 |  1211.0 |            2.27x |
+| toml++@v3.5.3      | C++           |   660.3 |      683.2 |  363.9 |  357.0 |   167.8 |   918.0 |  396.1 |   310.6 |            1.00x |
+| toml++@v3.5.2      | C++           |   353.5 |      510.5 |  260.4 |  225.5 |    84.8 |   689.1 |  260.0 |   252.4 |            0.66x |
+| toml-rs@1.2.3      | Rust          |   191.7 |      531.0 |  172.5 |  166.1 |   216.3 |   330.9 |  186.9 |   186.5 |            0.53x |
+| rtoml@0.14.0       | Python (Rust) |   266.2 |      209.6 |  191.9 |  116.4 |   232.9 |   257.3 |  193.4 |   184.4 |            0.47x |
+| smol-toml@1.9.1    | JavaScript    |    98.6 |      154.7 |   78.1 |   86.1 |   144.7 |   402.4 |   78.0 |    92.8 |            0.28x |
 
 | format large, MB/s | language      | mixed | nested | numbers | strings | tables | unicode | vs toml++@v3.5.3 |
 | ------------------ | ------------- | ----: | -----: | ------: | ------: | -----: | ------: | ---------------: |
-| teptris@0.3.43     | C             | 610.9 |  326.8 |   320.5 |   975.4 |  596.7 |   676.2 |            2.33x |
-| toml++@v3.5.3      | C++           | 232.0 |  234.3 |   111.8 |   581.1 |  241.7 |   182.2 |            1.00x |
-| toml++@v3.5.2      | C++           | 182.9 |  173.7 |    63.4 |   504.0 |  189.6 |   159.5 |            0.76x |
-| rtoml@0.14.0       | Python (Rust) | 159.8 |  108.6 |   179.7 |   213.8 |  155.7 |   149.6 |            0.68x |
-| smol-toml@1.9.1    | JavaScript    |  54.1 |   49.1 |    68.7 |   325.8 |   64.4 |    69.5 |            0.35x |
-| toml-rs@1.2.3      | Rust          |  56.6 |   53.5 |    66.0 |   132.7 |   68.9 |    63.7 |            0.30x |
+| teptris@0.3.43     | C             | 616.7 |  371.9 |   325.1 |   981.3 |  602.0 |   684.2 |            2.32x |
+| toml++@v3.5.3      | C++           | 246.4 |  250.0 |   114.8 |   592.8 |  245.8 |   186.2 |            1.00x |
+| toml++@v3.5.2      | C++           | 190.8 |  183.9 |    64.4 |   501.6 |  194.5 |   163.4 |            0.76x |
+| rtoml@0.14.0       | Python (Rust) | 164.2 |  109.8 |   182.6 |   214.6 |  158.1 |   154.1 |            0.67x |
+| smol-toml@1.9.1    | JavaScript    |  70.9 |   64.2 |    71.2 |   326.0 |   64.2 |    71.0 |            0.37x |
+| toml-rs@1.2.3      | Rust          |  55.9 |   54.4 |    64.9 |   129.9 |   69.2 |    64.1 |            0.29x |
 
 The upstream-format tables are the printed output of the recorded run; the
 artifact holds every per-document time in `implementations[].parse.seconds`
@@ -218,10 +258,10 @@ and `implementations[].format.seconds`, and the relative means in
 
 teptris leads every geometric-mean cell. Per document it is fastest on 12
 of the 14 parse documents and on all 14 format documents. The exception is
-the `strings` parse shape: toml++ v3.5.3 is fastest there (706 vs 200 MB/s
-small; 416 vs 184 MB/s large), and tomlc17 (326 / 269 MB/s), toml-rs
-(311 / 214 MB/s) and smol-toml (209 MB/s small) also beat teptris on one or
-both `strings` documents.
+the `strings` parse shape: toml++ v3.5.3 is fastest there (698 vs 200 MB/s
+small; 424 vs 186 MB/s large), and tomlc17 (325 / 281 MB/s), toml-rs
+(308 / 222 MB/s) and smol-toml (211 / 188 MB/s) also beat teptris on both
+`strings` documents.
 
 ## Notes and limits
 
@@ -241,15 +281,21 @@ both `strings` documents.
   the upstream page; absolute MB/s differ across hosts, relative speeds
   are the comparison intended to travel. On this host the reproduction
   lands close to the upstream published table: toml++ v3.5.3 `small/mixed`
-  parse is 0.10719 ms here vs 0.10756 ms published (0.3% apart), and the
-  relative orderings track (tomlc17 0.73/0.70 small/large vs 0.73/0.69
-  upstream; toml++ v3.5.2 0.68/0.80 vs 0.63/0.74; toml-rs 0.47/0.41 vs
-  0.39/0.45; smol-toml 0.40/0.31 vs 0.42/0.43; rtoml 0.37/0.38 vs
+  parse is 0.10832 ms here vs 0.10756 ms published (0.7% apart), and the
+  relative orderings track (tomlc17 0.72/0.68 small/large vs 0.73/0.69
+  upstream; toml++ v3.5.2 0.67/0.78 vs 0.63/0.74; toml-rs 0.46/0.42 vs
+  0.39/0.45; smol-toml 0.47/0.41 vs 0.42/0.43; rtoml 0.36/0.38 vs
   0.33/0.36; tomllib 0.05/0.07 vs 0.05/0.06).
-- `--taskpolicy` is macOS-only and optional: it changes only the scheduling
-  class of the timed process (app QoS), uniformly for all implementations,
-  and is recorded in the artifact (`harness.scheduling`). The recorded run
-  used it because the host was shared; on a quiet host it is not needed.
+- CPU-time notes: each sample pays two clock reads (~0.7 us total,
+  identical for all implementations; group averages amortise it). Node's
+  `process.cpuUsage()` is process-wide, so V8 worker/GC threads are
+  included; the C/C++ and Rust clocks are process-wide as well.
+- `--taskpolicy` is macOS-only and optional: it wraps build and measured
+  commands with `taskpolicy -a` (app QoS; scheduling class only, uniformly
+  for every implementation). With `--cpu-time` it only shortens the run's
+  wall time; with the default wall clock it keeps timed processes from
+  being preempted on a busy host (`taskpolicy -a` does not propagate
+  through Python subprocesses, so commands are wrapped individually).
 - Upstream submission: `benchmarks/neutral/` carries the exact patch for
   marzer/tomlplusplus (`benchmarks/compare/cpp/teptris.cpp` +
   `compare.py` entry + two generic CMake variables) and the verification
@@ -260,6 +306,12 @@ both `strings` documents.
 ## Files
 
 - `run.py` — orchestrator: fixtures, builds, measurement protocol, JSON.
-- `teptris_bench.cpp` — teptris driver (upstream harness CLI contract).
-- `results/` — recorded artifacts.
+- `teptris_bench.cpp` — teptris driver (upstream harness CLI contract,
+  wall or CPU clock).
+- `drivers/` — upstream v3.5.3 drivers with the `NEUTRAL_BENCH_CPU_TIME`
+  clock switch (`harness.hpp`, `tomlplusplus.cpp`, `tomlc17.cpp`,
+  `main.py`, `main.mjs`, `main.rs`).
+- `results/` — recorded artifacts: `2026-12-31-apple-m1-max-cputime.json`
+  (recorded run, CPU time) and `2026-12-31-apple-m1-max-wall.json`
+  (upstream wall clock, same host).
 - `README.md` — this file.
