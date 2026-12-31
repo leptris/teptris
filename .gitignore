@@ -10,6 +10,11 @@ corpus/
 # Generated benchmark corpus (TODO.impl/09) and results
 bench-corpus/
 
+# Differential oracle drivers (issue #277): target/ and node_modules/
+# are build outputs; Cargo.lock and package-lock.json are committed
+scripts/diff_toml_rs/target/
+scripts/diff_smol_toml/node_modules/
+
 # Artifacts
 *.o
 *.a

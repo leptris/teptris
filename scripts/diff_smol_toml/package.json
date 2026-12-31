@@ -1,0 +1,11 @@
+{
+  "name": "diff-smol-toml",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TOML 1.1 differential oracle driver: smol-toml -> teptris typed-JSON shape",
+  "license": "BSD-2-Clause",
+  "dependencies": {
+    "smol-toml": "1.9.1"
+  }
+}

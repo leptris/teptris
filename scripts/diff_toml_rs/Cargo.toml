@@ -1,0 +1,11 @@
+[package]
+name = "diff-toml-rs"
+version = "0.1.0"
+edition = "2021"
+description = "TOML 1.1 differential oracle driver: toml-rs -> teptris typed-JSON shape"
+license = "BSD-2-Clause"
+publish = false
+
+[dependencies]
+toml = "1.2"
+serde_json = "1"

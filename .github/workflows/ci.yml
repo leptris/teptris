@@ -154,7 +154,7 @@ jobs:
           done
 
   differential:
-    name: differential vs tomllib
+    name: differential vs tomllib + toml-rs + smol-toml
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -164,6 +164,17 @@ jobs:
         with:
           python-version: '3.12'
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      # smol-toml is driven in Temporal mode (strict calendar, ns
+      # precision, BigInt integers): Temporal needs Node 24's
+      # --harmony-temporal flag
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Build
         run: |
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
@@ -172,12 +183,32 @@ jobs:
           CLI=$(find build -name teptris -type f | head -1)
           echo "TEPTRIS_CLI=$CLI" >> "$GITHUB_ENV"
 
+      # toml-rs oracle (issue #277): the Rust `toml` crate 1.2.x, exact
+      # version pinned by scripts/diff_toml_rs/Cargo.lock
+      - name: Build the toml-rs oracle driver
+        run: |
+          cargo build --release --locked \
+            --manifest-path scripts/diff_toml_rs/Cargo.toml
+
+      # smol-toml oracle (issue #277): smol-toml 1.9.x, exact version
+      # pinned by scripts/diff_smol_toml/package-lock.json
+      - name: Install the smol-toml oracle driver
+        run: npm ci --prefix scripts/diff_smol_toml
+
       - name: Differential over toml-test valid + generated corpus
         run: |
-          bash scripts/toml-test-run.sh corpus/toml-test
+          TOML_TEST_VIEW_DIR="$PWD/corpus/toml-test-1.1-view" \
+            bash scripts/toml-test-run.sh corpus/toml-test
           python3 scripts/gen_bench_corpus.py bench-corpus
           python3 scripts/differential.py "$TEPTRIS_CLI" \
             corpus/toml-test/tests/valid bench-corpus test/differential-fixtures
+
+      - name: Differential over the TOML 1.1 view + fuzz seeds (toml-rs, smol-toml)
+        run: |
+          python3 scripts/differential_1_1.py "$TEPTRIS_CLI" \
+            corpus/toml-test-1.1-view/valid \
+            corpus/toml-test-1.1-view/invalid \
+            bench-corpus test/differential-fixtures
 
   conformance:
     name: toml-test (1.1 view + strict 1.0 view)
