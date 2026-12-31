@@ -1,6 +1,6 @@
 # cli/ — the teptris command-line tool (TODO.impl/01).
 
-add_executable(teptris_cli main.c)
+add_executable(teptris_cli main.c lsp.c lsp_proto.c cli_common.c)
 # whichever lib flavor is enabled carries the public include path
 if(TARGET teptris_shared)
     target_link_libraries(teptris_cli PRIVATE teptris_shared)

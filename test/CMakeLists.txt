@@ -36,9 +36,11 @@ add_executable(test_unit
     unit/test_parse_batch.cpp
     unit/test_cst.cpp
     unit/test_lookup.cpp
+    unit/test_lsp_proto.cpp
+    ${CMAKE_SOURCE_DIR}/cli/lsp_proto.c
 )
 target_link_libraries(test_unit PRIVATE teptris GTest::gtest_main)
-target_include_directories(test_unit PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(test_unit PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/cli)
 # the walk's depth cap is 512 ref hops; the 512-frame requirement must
 # physically fit the stack — Windows defaults to 1MB while every Unix
 # main thread gets 8MB, and MSVC/LTO frame economics sit right at that
@@ -55,7 +57,7 @@ gtest_discover_tests(test_unit DISCOVERY_TIMEOUT 60)
 # these ctest cases assert exit codes and output shapes without a
 # shell (cmake -P script mode runs on every platform).
 if(TARGET teptris_cli)
-    foreach(case version to_json_natural to_json_conformance natural_rejects_on_format validate_schema_ok validate_schema_invalid validate_schema_bad set_preserves_formatting set_string_and_missing get_query diagnostics_query sourcemap_query remove_table_query rename_key_query)
+    foreach(case version to_json_natural to_json_conformance natural_rejects_on_format validate_schema_ok validate_schema_invalid validate_schema_bad set_preserves_formatting set_string_and_missing get_query diagnostics_query sourcemap_query remove_table_query rename_key_query lsp_session lsp_schema lsp_schema_cli lsp_bad_schema lsp_protocol lsp_exit_no_shutdown lsp_strict)
         add_test(NAME cli_${case}
                  COMMAND ${CMAKE_COMMAND}
                          -DCLI=$<TARGET_FILE:teptris_cli>

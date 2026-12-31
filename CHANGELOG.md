@@ -6,6 +6,24 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- `teptris lsp` — a reference TOML language server (issue #278): stdio
+  JSON-RPC 2.0 over the engine faces (LSP 3.17 subset). `initialize` /
+  `initialized` / `shutdown` / `exit`; full-sync `didOpen` / `didChange`
+  / `didClose` publishing multi-error parse diagnostics and JSON Schema
+  2020-12 validation diagnostics (`--schema <file>` or a `#:schema`
+  comment pointing at a local path / `file://` URI, relative to the
+  document; remote schemas are warned about, never fetched);
+  `textDocument/formatting` (canonical emit as one `TextEdit`);
+  `textDocument/rename` through `teptris_node_table_rename_key` +
+  `teptris_document_emit_preserving` (minimal `WorkspaceEdit` diff);
+  `textDocument/definition` and `textDocument/hover` over the source
+  map, node spans and DOM path resolution; `--strict-toml-1-0`. JSON
+  framing and a small JSON DOM live in `cli/lsp_proto.c` (unit-tested,
+  `test/unit/test_lsp_proto.cpp`); seven scripted CLI sessions in
+  `test/cli_check.cmake`. No new exported C API symbols. Docs:
+  [LSP.md](LSP.md), README CLI section.
+
 ## [0.3.43] - 2026-12-31
 
 ### Fixed
