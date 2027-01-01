@@ -52,6 +52,13 @@ as they land on main.
   documents keep the same block sizes and counts. Applies to
   `teptris_parse`, `teptris_parse_batch` and
   `teptris_parse_diagnostics`.
+- Streaming writer frames (issue #284): the writer keeps its first
+  eight `wframe`s inline in the handle (`stack_frames`), so a small
+  document's push/close cycle (root plus a handful of sections) never
+  reaches calloc/free; deeper documents fall back to heap frames
+  unchanged. Writer new+feed+finish+free on a 151-byte document:
+  0.161 → 0.146 us (arm64 dev host, median of 1000-iteration rounds).
+  Every binding's fused dump path goes through this writer.
 
 ## [0.3.43] - 2026-12-31
 
