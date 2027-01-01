@@ -1,4 +1,4 @@
-# SOTA Vision — the purpose, the thesis, the terminal state
+# Vision — the purpose, the thesis, the terminal state
 
 ## The audit: what teptris is for
 
@@ -77,6 +77,6 @@ DONE is reached - and then maintained - when:
 - Rust: 9/9 loads (6.8-13.5x), 9/9 dumps (2.9-5x).
 - Python: 9/9 parse (16-26x tomllib, up to 7.3x rtoml); dict dumps
   4-5/9 vs rtoml (the abi3 symbol-set price - see
-  SOTA-BINDINGS.md B3); native roundtrip 9/9, 3.0-10.1x.
+  BINDINGS.md B3); native roundtrip 9/9, 3.0-10.1x.
 - JS: native roundtrip 9/9, 1.4-4.7x vs smol-toml; loads wins the
   flat-scalar and datetime shapes; dict dumps parity-to-1.4x behind.

@@ -152,7 +152,7 @@ and 23 enforced format names including tombi's TOML-native
 `date-time-local`/`time-local`. Out-of-subset constructs are named at
 compile, never silently ignored; errors come back as
 `{"path", "schemaPath", "message"}` lists. The full contract, the
-SOTA audit, keyword table and runtime surfaces live in
+schema audit, keyword table and runtime surfaces live in
 [`SCHEMAS.md`](SCHEMAS.md).
 
 ```sh

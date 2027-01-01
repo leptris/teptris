@@ -180,10 +180,10 @@ TEST(SchemaCompile, RejectsUnknownTypeNames)
     EXPECT_FALSE(valid(nl.sch, "k = 1\n"));
 }
 
-/* the 2026 SOTA keywords compile and enforce (no compile-time
+/* the 2026 schema keywords compile and enforce (no compile-time
  * rejection anymore); only pointer-suffixed dynamic fragments and
  * unmatched anchors still name themselves at compile */
-TEST(SchemaCompile, SotaKeywordsCompileAndEnforce)
+TEST(SchemaCompile, SchemaKeywordsCompileAndEnforce)
 {
     SchemaDoc u;
     u.sch = compile_ok(
@@ -1359,7 +1359,7 @@ TEST(SchemaFormats, SemverFamily)
     EXPECT_FALSE(valid(s.sch, "r = '>=,'\n"));
 }
 
-/* ============================================ 2026 SOTA surface */
+/* ============================================ 2026 schema surface */
 
 TEST(SchemaUneval, AdjacentKeywordsEvaluate)
 {

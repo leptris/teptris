@@ -1,4 +1,4 @@
-# SOTA TODO - the C engine (terminal checklist)
+# Engine TODO - terminal checklist
 
 Each item: gate = the observable condition that closes it. Test-only
 changes do not bump the engine; new C entrypoints always carry a fuzz
