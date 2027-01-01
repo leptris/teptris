@@ -1,6 +1,7 @@
 /* Writer unit tests: op-stream -> TOML text, then parse back and
  * compare values; plus the error contract (unbalanced, value after
  * sub-table, malformed stream, keyless sections). */
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <string>
