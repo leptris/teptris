@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.45] - 2027-01-01
+
 ### Added
 - Streaming writer for exact numeric passthrough and incremental sinks
   (teptris-rs#127): op `0x10 RAW-NUMBER u32 len <bytes>` emits a
