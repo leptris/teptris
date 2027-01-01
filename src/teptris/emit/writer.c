@@ -97,6 +97,12 @@ struct teptris_writer {
     wframe *top;
     wframe *free_top; /* recycled frames: a section push/close pair no
                          longer calloc/frees a frame each */
+    /* The first frames live in the writer itself: a small document's
+     * push/close cycle (root + a handful of sections) never reaches
+     * malloc/free. Only frames past this array are heap frames, and
+     * teptris_writer_free skips freeing the inline ones. */
+    wframe stack_frames[8];
+    unsigned used_frames;
     int finished;
     teptris_status st;
     teptris_string_style string_style;
@@ -130,6 +136,13 @@ teptris_writer *teptris_writer_new(void)
     return teptris_writer_new_ex(NULL);
 }
 
+static int w_frame_is_inline(const teptris_writer *w, const wframe *f)
+{
+    return f >= &w->stack_frames[0] &&
+           f < &w->stack_frames[sizeof(w->stack_frames) /
+                                sizeof(w->stack_frames[0])];
+}
+
 void teptris_writer_free(teptris_writer *w)
 {
     if (w == NULL) {
@@ -138,12 +151,16 @@ void teptris_writer_free(teptris_writer *w)
     while (w->top != NULL) {
         wframe *f = w->top;
         w->top = f->down;
-        free(f);
+        if (!w_frame_is_inline(w, f)) {
+            free(f);
+        }
     }
     while (w->free_top != NULL) {
         wframe *f = w->free_top;
         w->free_top = f->down;
-        free(f);
+        if (!w_frame_is_inline(w, f)) {
+            free(f);
+        }
     }
     free(w->out.p);
     free(w->path.p);
@@ -185,6 +202,12 @@ static wframe *w_push(teptris_writer *w, int kind, size_t path_prev)
     wframe *f = w->free_top;
     if (f != NULL) {
         w->free_top = f->down;
+        f->kind = kind;
+        f->first = 0;
+        f->saw_subtable = 0;
+    } else if (w->used_frames < (unsigned)(sizeof(w->stack_frames) /
+                                          sizeof(w->stack_frames[0]))) {
+        f = &w->stack_frames[w->used_frames++];
         f->kind = kind;
         f->first = 0;
         f->saw_subtable = 0;
