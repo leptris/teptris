@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.44] - 2027-01-01
+
 ### Added
 - `teptris lsp` — a reference TOML language server (issue #278): stdio
   JSON-RPC 2.0 over the engine faces (LSP 3.17 subset). `initialize` /
