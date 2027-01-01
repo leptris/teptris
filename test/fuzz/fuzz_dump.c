@@ -224,6 +224,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                     break;
                 }
                 case 4: {
+                    if (op & 8) {
+                        /* W_RAW (0x10): a fuzz number lexeme, usually
+                         * invalid — the writer must reject it as
+                         * ERR_ARG rather than emit it */
+                        if (wn + 5 > sizeof ws) break;
+                        size_t rlen = (size_t)(op >> 4) & 0x7;
+                        if (rlen > size - pos2) rlen = size - pos2;
+                        if (wn + 5 + rlen > sizeof ws) break;
+                        ws[wn++] = 0x10;
+                        ws[wn++] = (uint8_t)(rlen & 0xFF);
+                        ws[wn++] = 0;
+                        ws[wn++] = 0;
+                        ws[wn++] = 0;
+                        memcpy(ws + wn, data + pos2, rlen);
+                        wn += rlen;
+                        last_was_table = 0;
+                        break;
+                    }
                     if (wn + 27 > sizeof ws) break; /* op+kind+i64+5+u32+i64 */
                     ws[wn++] = 0x07;
                     ws[wn++] = (uint8_t)(4 + (op % 4));
@@ -266,17 +284,42 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 ws[wn++] = 0x00;
             }
             teptris_status wst = teptris_writer_feed(wr, ws, wn);
+            /* drain the produced bytes first, then finish: the drained
+             * prefix plus the finish tail must be the whole document */
+            char *acc = NULL;
+            size_t acclen = 0;
+            if (wst == TEPTRIS_OK) {
+                char *dbuf = NULL;
+                size_t dlen = 0;
+                wst = teptris_writer_drain(wr, &dbuf, &dlen);
+                if (wst == TEPTRIS_OK && dbuf != NULL) {
+                    acc = dbuf;
+                    acclen = dlen;
+                }
+            }
             char *wbuf = NULL;
             size_t wlen = 0;
             if (wst == TEPTRIS_OK) {
                 wst = teptris_writer_finish(wr, &wbuf, &wlen);
                 if (wst == TEPTRIS_OK && wbuf != NULL) {
-                    teptris_document *wd = NULL;
-                    (void)teptris_parse(wbuf, wlen, NULL, &wd);
-                    if (wd != NULL) teptris_document_free(wd);
+                    char *all = malloc(acclen + wlen + 1);
+                    if (all != NULL) {
+                        if (acclen > 0) {
+                            memcpy(all, acc, acclen);
+                        }
+                        if (wlen > 0) {
+                            memcpy(all + acclen, wbuf, wlen);
+                        }
+                        all[acclen + wlen] = '\0';
+                        teptris_document *wd = NULL;
+                        (void)teptris_parse(all, acclen + wlen, NULL, &wd);
+                        if (wd != NULL) teptris_document_free(wd);
+                        free(all);
+                    }
                     free(wbuf);
                 }
             }
+            free(acc);
             teptris_writer_free(wr);
         }
     }
