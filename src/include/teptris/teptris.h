@@ -122,9 +122,26 @@ typedef enum teptris_string_style {
     TEPTRIS_STRING_STYLE_BASIC = 1
 } teptris_string_style;
 
+/* TOML float spelling for emit (teptris_document_emit_ex,
+ * teptris_writer_new_ex). Both styles emit valid TOML that parses back
+ * to the same double; only the text differs. */
+typedef enum teptris_float_style {
+    /* Canonical shortest TOML notation (the default): fixed notation
+     * when compact, otherwise scientific without a sign or zero padding
+     * (e.g. 1e15, 1e-05). */
+    TEPTRIS_FLOAT_STYLE_TERSE = 0,
+    /* Ruby Float#inspect spelling (toml-rb's Float rule): fixed notation
+     * for decimal exponents -4..14 with ".0" on integral values
+     * (100000000000000.0, 0.0001), otherwise d.ddde±NN with a signed
+     * exponent of at least two digits (1.0e+15, 1.5e-05); nan/inf/-inf
+     * for non-finite values. */
+    TEPTRIS_FLOAT_STYLE_RUBY = 1
+} teptris_float_style;
+
 typedef struct teptris_emit_options {
     teptris_string_style string_style; /* LITERAL when opts is NULL */
-    uint32_t _reserved[3];
+    teptris_float_style float_style;   /* TERSE when opts is NULL */
+    uint32_t _reserved[2];
 } teptris_emit_options;
 
 /* Parse a TOML 1.0 document. On failure the status is returned AND *out
@@ -552,8 +569,12 @@ TEPTRIS_API const char * teptris_version_string(void);
  * for bindings that walk host objects. Caller contract: within each
  * table, scalar values must be fed before nested tables/AOTs;
  * violations are ERR_STATE (invalid TOML is never emitted).
- * Memory: *buf from teptris_writer_finish is malloc'd; free it with
- * free(). */
+ * Incremental sinks: teptris_writer_drain hands out every byte emitted
+ * so far (a malloc'd copy, NUL-terminated) and resets the pending
+ * buffer, so a feed/flush loop never holds the whole document in the
+ * writer; teptris_writer_finish returns the remaining tail.
+ * Memory: every *buf from teptris_writer_drain and
+ * teptris_writer_finish is malloc'd; free it with free(). */
 typedef struct teptris_writer teptris_writer;
 
 TEPTRIS_API teptris_writer *teptris_writer_new(void);
@@ -565,6 +586,12 @@ TEPTRIS_API void teptris_writer_free(teptris_writer *w);
 TEPTRIS_API teptris_status teptris_writer_feed(teptris_writer *w,
                                                const uint8_t *ops,
                                                size_t len);
+/* Take the bytes emitted since the last drain as a malloc'd,
+ * NUL-terminated buffer and reset the pending buffer; *buf is NULL and
+ * *len is 0 when nothing is pending. Fails with the writer's sticky
+ * status (or ERR_ALLOC) and leaves nothing pending. */
+TEPTRIS_API teptris_status teptris_writer_drain(teptris_writer *w,
+                                                char **buf, size_t *len);
 TEPTRIS_API teptris_status teptris_writer_finish(teptris_writer *w,
                                                  char **buf, size_t *len);
 

@@ -6,6 +6,31 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- Streaming writer for exact numeric passthrough and incremental sinks
+  (teptris-rs#127): op `0x10 RAW-NUMBER u32 len <bytes>` emits a
+  validated TOML number lexeme verbatim (decimal/hex/oct/bin integers,
+  floats, `inf`/`nan`; invalid text is `TEPTRIS_ERR_ARG`), so hosts can
+  emit arbitrary-precision integers and `BigDecimal` spellings without
+  an f64/i64 round-trip. `teptris_writer_drain(w, &buf, &len)` hands
+  out the bytes emitted since the last drain as a malloc'd
+  NUL-terminated copy and resets the pending buffer (NULL/0 when
+  nothing is pending), for `io::Write`-style incremental sinks;
+  `teptris_writer_finish` returns the remaining tail.
+- `teptris_float_style` in `teptris_emit_options` (`float_style`
+  reuses the first reserved slot; struct size and ABI layout are
+  unchanged, zero = default): `TEPTRIS_FLOAT_STYLE_RUBY` spells
+  non-finite and finite floats exactly as Ruby `Float#inspect` (the
+  toml-rb rule) on `teptris_document_emit_ex` and
+  `teptris_writer_new_ex` — fixed notation for decimal exponents
+  -4..14 with `.0` on integral values (`100000000000000.0`,
+  `0.0001`), digits split when the point falls inside the shortest
+  digits (`1600979497362037.2`), otherwise `d.ddde±NN` with a signed
+  >=2-digit exponent (`1.0e+15`, `1.5e-05`), and `nan`/`inf`/`-inf`.
+  Verified identical to Ruby 4.1.0 `Float#inspect` on 160,964 doubles
+  (all exponent buckets + random bit patterns). `TEPTRIS_FLOAT_STYLE_TERSE`
+  keeps the canonical output byte-identical.
+
 ## [0.3.44] - 2027-01-01
 
 ### Added

@@ -150,7 +150,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 /* writer half: replay the SAME op sequence as an op-stream; whatever
  * the writer accepts must produce TOML that re-parses cleanly */
     {
-        teptris_emit_options eopts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+        teptris_emit_options eopts = {TEPTRIS_STRING_STYLE_BASIC, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
         teptris_writer *wr =
             teptris_writer_new_ex((data[0] & 1) ? &eopts : NULL);
         if (wr != NULL) {
@@ -297,7 +297,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
         if (data[0] & 2) {
             teptris_emit_options eopts = {TEPTRIS_STRING_STYLE_BASIC,
-                                          {0, 0, 0}};
+                                          TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
             char *bbuf = NULL;
             size_t blen = 0;
             if (teptris_document_emit_ex(doc, &eopts, &bbuf, &blen) ==

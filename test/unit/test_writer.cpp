@@ -492,7 +492,7 @@ TEST(Writer, ChunkedFeedKeepsPendingKeyAcrossCalls)
 
 TEST(Writer, BasicStringStyleMatchesRubyQuoting)
 {
-    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
     std::vector<uint8_t> s;
     put_key(s, "material");
     put_str(s, "clay");
@@ -565,6 +565,334 @@ TEST(Writer, DefaultStyleThroughNewEx)
 
 TEST(Writer, UnknownStringStyleRejected)
 {
-    teptris_emit_options bad = {(teptris_string_style)99, {0, 0, 0}};
+    teptris_emit_options bad = {(teptris_string_style)99, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
     EXPECT_EQ(teptris_writer_new_ex(&bad), nullptr);
+}
+
+namespace {
+
+void put_float(std::vector<uint8_t> &s, double v)
+{
+    s.push_back(0x04);
+    uint64_t u = 0;
+    memcpy(&u, &v, 8);
+    for (int i = 0; i < 8; i++) {
+        s.push_back((uint8_t)(u >> (8 * i)));
+    }
+}
+
+void put_raw(std::vector<uint8_t> &s, const char *v)
+{
+    s.push_back(0x10);
+    put_span(s, v);
+}
+
+teptris_emit_options opts_with(teptris_string_style string_style,
+                               teptris_float_style float_style)
+{
+    teptris_emit_options o;
+    memset(&o, 0, sizeof(o));
+    o.string_style = string_style;
+    o.float_style = float_style;
+    return o;
+}
+
+} /* namespace */
+
+TEST(Writer, RubyFloatStyleMatchesRubyInspect)
+{
+    /* expected spellings come from Ruby 4.1.0 Float#inspect; the
+     * 1600979497362037.2 row is the decpt-16/17-digit fixed branch */
+    static const struct {
+        double value;
+        const char *text;
+    } cases[] = {
+        {0.0, "0.0"},
+        {-0.0, "-0.0"},
+        {1.0, "1.0"},
+        {1.5, "1.5"},
+        {0.1, "0.1"},
+        {1e14, "100000000000000.0"},
+        {1e15, "1.0e+15"},
+        {999999999999999.0, "999999999999999.0"},
+        {1e-4, "0.0001"},
+        {1e-5, "1.0e-05"},
+        {1.5e-5, "1.5e-05"},
+        {9007199254740992.0, "9.007199254740992e+15"},
+        {5e-324, "5.0e-324"},
+        {1e100, "1.0e+100"},
+        {123456789.0, "123456789.0"},
+        {1234567890123456.0, "1.234567890123456e+15"},
+        {1600979497362037.25, "1600979497362037.2"},
+        {1.7976931348623157e308, "1.7976931348623157e+308"},
+        {INFINITY, "inf"},
+        {-INFINITY, "-inf"},
+        {NAN, "nan"},
+    };
+    teptris_emit_options opts =
+        opts_with(TEPTRIS_STRING_STYLE_BASIC, TEPTRIS_FLOAT_STYLE_RUBY);
+    teptris_writer *w = teptris_writer_new_ex(&opts);
+    ASSERT_NE(w, nullptr);
+    std::string expected;
+    for (const auto &c : cases) {
+        std::vector<uint8_t> s;
+        put_key(s, "f");
+        put_float(s, c.value);
+        std::vector<uint8_t> ops = stream(s);
+        ASSERT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+        expected += "f = ";
+        expected += c.text;
+        expected += "\n";
+    }
+    char *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), expected);
+    free(buf);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, DefaultFloatStyleIsTerse)
+{
+    std::vector<uint8_t> s;
+    put_key(s, "a");
+    put_float(s, 1e16);
+    put_key(s, "b");
+    put_float(s, 1e-8);
+    std::vector<uint8_t> ops = stream(s);
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    ASSERT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), "a = 1e16\nb = 1e-8\n");
+    free(buf);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, UnknownFloatStyleRejected)
+{
+    teptris_emit_options bad =
+        opts_with(TEPTRIS_STRING_STYLE_LITERAL, (teptris_float_style)5);
+    EXPECT_EQ(teptris_writer_new_ex(&bad), nullptr);
+}
+
+TEST(Writer, RawNumbersEmitLexemesVerbatim)
+{
+    static const char *lexemes[] = {
+        "123456789012345678901234567890",
+        "0.15e1",
+        "0.123e3",
+        "-0.5e0",
+        "0x1F",
+        "0o17",
+        "0b1010_0011",
+        "1_000_000",
+        "+inf",
+        "-nan",
+        "3.14e-2",
+        "1E5",
+    };
+    std::vector<uint8_t> s;
+    std::string expected;
+    int idx = 0;
+    for (const char *lex : lexemes) {
+        std::string key = "n" + std::to_string(idx++);
+        put_key(s, key.c_str());
+        put_raw(s, lex);
+        expected += key + " = " + lex + "\n";
+    }
+    std::vector<uint8_t> ops = stream(s);
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    ASSERT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len), expected);
+    free(buf);
+    teptris_writer_free(w);
+    /* every lexeme except the out-of-i64 big integer re-parses */
+    for (size_t i = 1; i < sizeof(lexemes) / sizeof(lexemes[0]); i++) {
+        std::string line = std::string("x = ") + lexemes[i] + "\n";
+        teptris_document *doc = parse_ok(line.c_str());
+        EXPECT_NE(doc, nullptr);
+        if (doc != NULL) {
+            teptris_document_free(doc);
+        }
+    }
+    teptris_document *big = NULL;
+    std::string bigline = "x = 123456789012345678901234567890\n";
+    EXPECT_NE(teptris_parse(bigline.c_str(), bigline.size(), NULL, &big),
+              TEPTRIS_OK); /* the raw op carries what i64 cannot */
+    if (big != NULL) {
+        teptris_document_free(big);
+    }
+}
+
+TEST(Writer, RawNumbersInsideContainers)
+{
+    std::vector<uint8_t> s;
+    put_key(s, "arr");
+    s.push_back(0x09); /* BEGIN-ARRAY */
+    put_raw(s, "123456789012345678901234567890");
+    put_raw(s, "0.15e1");
+    s.push_back(0x0C); /* CLOSE */
+    put_key(s, "it");
+    s.push_back(0x0B); /* BEGIN-INLINE-TABLE */
+    put_key(s, "big");
+    put_raw(s, "9999999999999999999999999999999999999999");
+    s.push_back(0x0C); /* CLOSE */
+    put_key(s, "other");
+    put_raw(s, "+inf");
+    put_key(s, "t");
+    s.push_back(0x08); /* BEGIN-TABLE [t] */
+    put_key(s, "d");
+    put_raw(s, "0.123e3");
+    s.push_back(0x0C); /* CLOSE */
+    std::vector<uint8_t> ops = stream(s);
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    ASSERT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(std::string(buf, len),
+              "arr = [123456789012345678901234567890, 0.15e1]\n"
+              "it = {big = 9999999999999999999999999999999999999999}\n"
+              "other = +inf\n"
+              "[t]\n"
+              "d = 0.123e3\n");
+    free(buf);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, RawNumbersRejectInvalidLexemes)
+{
+    static const char *bad[] = {
+        "",   "1.",   ".5",  "01",     "1__0",  "1_",   "_1",
+        "1e", "1e+",  "0x",  "0xG",    "-0x1",  "+0b1", "1 ",
+        " 1", "abc",  "1.2.3", "nan1", "0o8",   "0b2",  "--1",
+        "1e1e1", "0x_1", "1._0", "1.0e_1", "+", "-", "in", "inf_",
+    };
+    for (const char *lex : bad) {
+        std::vector<uint8_t> s;
+        put_key(s, "x");
+        put_raw(s, lex);
+        std::vector<uint8_t> ops = stream(s);
+        teptris_writer *w = teptris_writer_new();
+        ASSERT_NE(w, nullptr);
+        EXPECT_NE(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK)
+            << "lexeme: [" << lex << "]";
+        char *buf = NULL;
+        size_t len = 0;
+        EXPECT_NE(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK)
+            << "lexeme: [" << lex << "]";
+        EXPECT_EQ(buf, nullptr);
+        teptris_writer_free(w);
+    }
+    /* a raw value outside any container still needs a key */
+    std::vector<uint8_t> s;
+    put_raw(s, "1.5");
+    std::vector<uint8_t> ops = stream(s);
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    EXPECT_EQ(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_ERR_ARG);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, DrainStreamsIncrementalOutput)
+{
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    char *buf = NULL;
+    size_t len = 0;
+    EXPECT_EQ(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(buf, nullptr);
+    EXPECT_EQ(len, 0u);
+
+    std::vector<uint8_t> c1;
+    put_key(c1, "a");
+    put_int(c1, 1);
+    std::vector<uint8_t> ops1 = stream(c1);
+    ASSERT_EQ(teptris_writer_feed(w, ops1.data(), ops1.size()), TEPTRIS_OK);
+    buf = NULL;
+    len = 0;
+    ASSERT_EQ(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    ASSERT_NE(buf, nullptr);
+    EXPECT_EQ(std::string(buf, len), "a = 1\n");
+    EXPECT_EQ(buf[len], '\0');
+    free(buf);
+    EXPECT_EQ(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(buf, nullptr);
+    EXPECT_EQ(len, 0u);
+
+    std::vector<uint8_t> c2;
+    put_key(c2, "n");
+    put_raw(c2, "123456789012345678901234567890");
+    put_key(c2, "arr");
+    c2.push_back(0x09); /* BEGIN-ARRAY */
+    put_int(c2, 1);
+    put_int(c2, 2);
+    c2.push_back(0x0C); /* CLOSE */
+    std::vector<uint8_t> ops2 = stream(c2);
+    ASSERT_EQ(teptris_writer_feed(w, ops2.data(), ops2.size()), TEPTRIS_OK);
+    ASSERT_EQ(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    ASSERT_NE(buf, nullptr);
+    EXPECT_EQ(std::string(buf, len),
+              "n = 123456789012345678901234567890\narr = [1, 2]\n");
+    free(buf);
+
+    /* a section split across chunks: header in one, the pending key's
+     * value (key held by the writer across the chunk boundary) next */
+    std::vector<uint8_t> c3;
+    put_key(c3, "t");
+    c3.push_back(0x08); /* BEGIN-TABLE [t] */
+    put_key(c3, "x");
+    c3.push_back(0x00); /* END-OF-CHUNK with the key pending */
+    ASSERT_EQ(teptris_writer_feed(w, c3.data(), c3.size()), TEPTRIS_OK);
+    ASSERT_EQ(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    ASSERT_NE(buf, nullptr);
+    EXPECT_EQ(std::string(buf, len), "[t]\n");
+    free(buf);
+    std::vector<uint8_t> c4;
+    put_str(c4, "y");
+    c4.push_back(0x0C); /* CLOSE */
+    std::vector<uint8_t> ops4 = stream(c4);
+    ASSERT_EQ(teptris_writer_feed(w, ops4.data(), ops4.size()), TEPTRIS_OK);
+    ASSERT_EQ(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    ASSERT_NE(buf, nullptr);
+    EXPECT_EQ(std::string(buf, len), "x = 'y'\n");
+    free(buf);
+
+    /* finish returns an empty tail once everything was drained */
+    buf = NULL;
+    len = 0;
+    ASSERT_EQ(teptris_writer_finish(w, &buf, &len), TEPTRIS_OK);
+    ASSERT_NE(buf, nullptr);
+    EXPECT_EQ(len, 0u);
+    free(buf);
+    teptris_writer_free(w);
+}
+
+TEST(Writer, DrainReportsStickyError)
+{
+    teptris_writer *w = teptris_writer_new();
+    ASSERT_NE(w, nullptr);
+    std::vector<uint8_t> s;
+    put_key(s, "a");
+    put_int(s, 1);
+    s.push_back(0x0C); /* CLOSE with nothing open: ERR_ARG */
+    std::vector<uint8_t> ops = stream(s);
+    EXPECT_NE(teptris_writer_feed(w, ops.data(), ops.size()), TEPTRIS_OK);
+    char *buf = NULL;
+    size_t len = 0;
+    EXPECT_NE(teptris_writer_drain(w, &buf, &len), TEPTRIS_OK);
+    EXPECT_EQ(buf, nullptr);
+    EXPECT_EQ(len, 0u);
+    EXPECT_EQ(teptris_writer_drain(NULL, &buf, &len), TEPTRIS_ERR_ARG);
+    EXPECT_EQ(teptris_writer_drain(w, NULL, &len), TEPTRIS_ERR_ARG);
+    EXPECT_EQ(teptris_writer_drain(w, &buf, NULL), TEPTRIS_ERR_ARG);
+    teptris_writer_free(w);
 }

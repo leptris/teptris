@@ -8,10 +8,12 @@
 #include "emit_shared.h"
 
 static void emit_inline_table(ebuf *b, const teptris_node *t,
-                              teptris_string_style style);
+                              teptris_string_style style,
+                              teptris_float_style fstyle);
 
 static void emit_value(ebuf *b, const teptris_node *n,
-                       teptris_string_style style)
+                       teptris_string_style style,
+                       teptris_float_style fstyle)
 {
     switch (n->kind) {
     case TEPTRIS_STRING:
@@ -21,7 +23,7 @@ static void emit_value(ebuf *b, const teptris_node *n,
         emit_i64(b, n->as.i);
         break;
     case TEPTRIS_FLOAT:
-        emit_float(b, n->as.f);
+        emit_float_style(b, n->as.f, fstyle);
         break;
     case TEPTRIS_BOOLEAN:
         eb_str(b, n->as.b ? "true" : "false");
@@ -38,17 +40,17 @@ static void emit_value(ebuf *b, const teptris_node *n,
         size_t alen = n->as.array.len;
         eb_c(b, '[');
         if (alen > 0) {
-            emit_value(b, n->as.array.items[0], style);
+            emit_value(b, n->as.array.items[0], style, fstyle);
             for (size_t i = 1; i < alen; i++) {
                 eb_sep2(b);
-                emit_value(b, n->as.array.items[i], style);
+                emit_value(b, n->as.array.items[i], style, fstyle);
             }
         }
         eb_c(b, ']');
         break;
     }
     case TEPTRIS_TABLE:
-        emit_inline_table(b, n, style);
+        emit_inline_table(b, n, style, fstyle);
         break;
     default:
         break;
@@ -58,11 +60,12 @@ static void emit_value(ebuf *b, const teptris_node *n,
 void teptris_emit_value_into(ebuf *b, const teptris_node *n,
                              teptris_string_style style)
 {
-    emit_value(b, n, style);
+    emit_value(b, n, style, TEPTRIS_FLOAT_STYLE_TERSE);
 }
 
 static void emit_inline_table(ebuf *b, const teptris_node *t,
-                              teptris_string_style style)
+                              teptris_string_style style,
+                              teptris_float_style fstyle)
 {
     eb_c(b, '{');
     for (size_t i = 0; i < t->as.table.len; i++) {
@@ -71,7 +74,7 @@ static void emit_inline_table(ebuf *b, const teptris_node *t,
         }
         emit_key(b, t->as.table.entries[i].key, style);
         eb_str(b, " = ");
-        emit_value(b, t->as.table.entries[i].value, style);
+        emit_value(b, t->as.table.entries[i].value, style, fstyle);
     }
     eb_c(b, '}');
 }
@@ -90,11 +93,14 @@ static bool is_section(const teptris_node *v)
 }
 
 static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
-                                const teptris_node *t, teptris_string_style style);
+                                const teptris_node *t,
+                                teptris_string_style style,
+                                teptris_float_style fstyle);
 
 static void emit_section(ebuf *b, const char *prefix, size_t plen,
                          teptris_view key, const teptris_node *n,
-                         teptris_string_style style)
+                         teptris_string_style style,
+                         teptris_float_style fstyle)
 {
     /* one stack buffer covers ordinary section paths (and the key is
      * rendered straight into it — one copy fewer than the old
@@ -124,13 +130,14 @@ static void emit_section(ebuf *b, const char *prefix, size_t plen,
             eb_str(b, "[[");
             eb_put(b, hdr, hl);
             eb_str(b, "]]\n");
-            emit_table_children(b, hdr, hl, n->as.array.items[i], style);
+            emit_table_children(b, hdr, hl, n->as.array.items[i], style,
+                                fstyle);
         }
     } else {
         eb_c(b, '[');
         eb_put(b, hdr, hl);
         eb_str(b, "]\n");
-        emit_table_children(b, hdr, hl, n, style);
+        emit_table_children(b, hdr, hl, n, style, fstyle);
     }
     if (hdr != stack) {
         free(hdr);
@@ -138,7 +145,9 @@ static void emit_section(ebuf *b, const char *prefix, size_t plen,
 }
 
 static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
-                                const teptris_node *t, teptris_string_style style)
+                                const teptris_node *t,
+                                teptris_string_style style,
+                                teptris_float_style fstyle)
 {
     bool any_section = false;
     for (size_t i = 0; i < t->as.table.len; i++) {
@@ -149,7 +158,7 @@ static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
         }
         emit_key(b, t->as.table.entries[i].key, style);
         eb_str(b, " = ");
-        emit_value(b, v, style);
+        emit_value(b, v, style, fstyle);
         eb_c(b, '\n');
     }
     if (!any_section) {
@@ -158,7 +167,8 @@ static void emit_table_children(ebuf *b, const char *prefix, size_t plen,
     for (size_t i = 0; i < t->as.table.len; i++) {
         const teptris_node *v = t->as.table.entries[i].value;
         if (is_section(v)) {
-            emit_section(b, prefix, plen, t->as.table.entries[i].key, v, style);
+            emit_section(b, prefix, plen, t->as.table.entries[i].key, v, style,
+                         fstyle);
         }
     }
 }
@@ -171,18 +181,24 @@ teptris_status teptris_emit_document_ex(const teptris_document *doc,
         return TEPTRIS_ERR_ARG;
     }
     teptris_string_style style = TEPTRIS_STRING_STYLE_LITERAL;
+    teptris_float_style fstyle = TEPTRIS_FLOAT_STYLE_TERSE;
     if (opts != NULL) {
         if (opts->string_style != TEPTRIS_STRING_STYLE_LITERAL &&
             opts->string_style != TEPTRIS_STRING_STYLE_BASIC) {
             return TEPTRIS_ERR_ARG;
         }
+        if (opts->float_style != TEPTRIS_FLOAT_STYLE_TERSE &&
+            opts->float_style != TEPTRIS_FLOAT_STYLE_RUBY) {
+            return TEPTRIS_ERR_ARG;
+        }
         style = opts->string_style;
+        fstyle = opts->float_style;
     }
     ebuf b = {0, 0, 0, TEPTRIS_OK};
     /* canonical TOML is ~the input's length: pre-size from the parse
      * input so the doubling realloc chain never runs */
     eb_reserve(&b, doc->src_len != 0 ? doc->src_len + 64 : 256);
-    emit_table_children(&b, NULL, 0, doc->root, style);
+    emit_table_children(&b, NULL, 0, doc->root, style, fstyle);
     if (b.st != TEPTRIS_OK) {
         return b.st;
     }

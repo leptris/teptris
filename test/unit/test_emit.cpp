@@ -304,7 +304,7 @@ TEST(Emit, BasicStringStyleMatchesRubyQuoting)
         "it = { s = 'x' }\n");
     ASSERT_NE(doc, nullptr);
     DocGuard g(doc);
-    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
     std::string basic = emit_toml_ex(doc, &opts);
     EXPECT_EQ(basic,
               "material = \"clay\"\n"
@@ -340,7 +340,7 @@ TEST(Emit, BasicStringStyleQuotesNonBareKeys)
         parse_ok("'a.b' = 1\n\"k\\ty\" = 2\n['tbl x']\nz = 'v'\n");
     ASSERT_NE(doc, nullptr);
     DocGuard g(doc);
-    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, {0, 0, 0}};
+    teptris_emit_options opts = {TEPTRIS_STRING_STYLE_BASIC, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
     EXPECT_EQ(emit_toml_ex(doc, &opts),
               "\"a.b\" = 1\n"
               "\"k\\ty\" = 2\n"
@@ -358,9 +358,83 @@ TEST(Emit, NullOptionsAreTheDefault)
     teptris_document *doc = parse_ok("a = 'x'\nb = \"it's\"\n");
     ASSERT_NE(doc, nullptr);
     DocGuard g(doc);
-    teptris_emit_options lit = {TEPTRIS_STRING_STYLE_LITERAL, {0, 0, 0}};
+    teptris_emit_options lit = {TEPTRIS_STRING_STYLE_LITERAL, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
     EXPECT_EQ(emit_toml_ex(doc, NULL), emit_toml(doc));
     EXPECT_EQ(emit_toml_ex(doc, &lit), emit_toml(doc));
+}
+
+static_assert(sizeof(teptris_emit_options) == 16,
+              "float_style reuses a reserved slot: the struct size and ABI "
+              "layout are unchanged");
+
+TEST(Emit, RubyFloatStyleMatchesRubyInspect)
+{
+    teptris_document *doc = parse_ok(
+        "a = 1e15\n"
+        "b = 0.0001\n"
+        "c = 1.5e-5\n"
+        "d = 1e14\n"
+        "e = 5e-324\n"
+        "f = 0.1\n"
+        "g = 9007199254740992.0\n"
+        "h = inf\n"
+        "i = -inf\n"
+        "j = nan\n"
+        "k = -0.0\n"
+        "arr = [1e16, 0.00001]\n"
+        "it = {x = 1e15}\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options opts = {
+        TEPTRIS_STRING_STYLE_BASIC, TEPTRIS_FLOAT_STYLE_RUBY, {0, 0}};
+    EXPECT_EQ(emit_toml_ex(doc, &opts),
+              "a = 1.0e+15\n"
+              "b = 0.0001\n"
+              "c = 1.5e-05\n"
+              "d = 100000000000000.0\n"
+              "e = 5.0e-324\n"
+              "f = 0.1\n"
+              "g = 9.007199254740992e+15\n"
+              "h = inf\n"
+              "i = -inf\n"
+              "j = nan\n"
+              "k = -0.0\n"
+              "arr = [1.0e+16, 1.0e-05]\n"
+              "it = {x = 1.0e+15}\n");
+    /* default output keeps the terse spelling */
+    EXPECT_EQ(emit_toml(doc),
+              "a = 1000000000000000.0\n"
+              "b = 0.0001\n"
+              "c = 0.000015\n"
+              "d = 100000000000000.0\n"
+              "e = 5e-324\n"
+              "f = 0.1\n"
+              "g = 9007199254740992.0\n"
+              "h = inf\n"
+              "i = -inf\n"
+              "j = nan\n"
+              "k = -0.0\n"
+              "arr = [1e16, 0.00001]\n"
+              "it = {x = 1000000000000000.0}\n");
+    /* the Ruby-styled output parses back to the same document */
+    teptris_document *doc2 = parse_ok(emit_toml_ex(doc, &opts));
+    ASSERT_NE(doc2, nullptr);
+    DocGuard g2(doc2);
+    EXPECT_EQ(emit_toml(doc2), emit_toml(doc));
+}
+
+TEST(Emit, RejectsUnknownFloatStyle)
+{
+    teptris_document *doc = parse_ok("a = 1.0\n");
+    ASSERT_NE(doc, nullptr);
+    DocGuard g(doc);
+    teptris_emit_options bad = {
+        TEPTRIS_STRING_STYLE_LITERAL, (teptris_float_style)5, {0, 0}};
+    char *buf = NULL;
+    size_t len = 0;
+    EXPECT_EQ(teptris_document_emit_ex(doc, &bad, &buf, &len),
+              TEPTRIS_ERR_ARG);
+    EXPECT_EQ(buf, nullptr);
 }
 
 TEST(Emit, RejectsUnknownStringStyle)
@@ -368,7 +442,7 @@ TEST(Emit, RejectsUnknownStringStyle)
     teptris_document *doc = parse_ok("a = 1\n");
     ASSERT_NE(doc, nullptr);
     DocGuard g(doc);
-    teptris_emit_options bad = {(teptris_string_style)7, {0, 0, 0}};
+    teptris_emit_options bad = {(teptris_string_style)7, TEPTRIS_FLOAT_STYLE_TERSE, {0, 0}};
     char *buf = NULL;
     size_t len = 0;
     EXPECT_EQ(teptris_document_emit_ex(doc, &bad, &buf, &len),
