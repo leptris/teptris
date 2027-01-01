@@ -42,6 +42,17 @@ as they land on main.
   pin-freshness lane enforces it): 1.1 view 720/720, 1.0 view 708/9,
   strict 1.0 view 717/0.
 
+### Changed
+- Small-document parse memory (issue #284): the arena's first block is
+  sized for the document (`teptris_arena_reserve`: input × 8 + 1 KiB,
+  4 KiB floor) instead of always being a 64 KiB malloc/free — the
+  fixed per-parse cost that dominated parses below ~4 KiB of input.
+  `small.toml` parse+free 0.30 → 0.24 us (−23%, arm64 dev host,
+  best-of-rounds median of 1000-iteration rounds); medium and large
+  documents keep the same block sizes and counts. Applies to
+  `teptris_parse`, `teptris_parse_batch` and
+  `teptris_parse_diagnostics`.
+
 ## [0.3.43] - 2026-12-31
 
 ### Fixed

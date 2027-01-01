@@ -5,6 +5,7 @@
 #include <string.h>
 
 #define TEPTRIS_ARENA_BLOCK_SIZE (64u * 1024u)
+#define TEPTRIS_ARENA_MIN_FIRST (4u * 1024u)
 #define TEPTRIS_ARENA_ALIGN 16u
 
 static size_t round_up(size_t n, size_t align)
@@ -21,6 +22,19 @@ static size_t block_data_offset(void)
 void teptris_arena_init(teptris_arena *arena)
 {
     arena->head = NULL;
+    arena->first_cap = 0;
+}
+
+void teptris_arena_reserve(teptris_arena *arena, size_t expected)
+{
+    if (expected >= TEPTRIS_ARENA_BLOCK_SIZE) {
+        arena->first_cap = 0;
+        return;
+    }
+    if (expected < TEPTRIS_ARENA_MIN_FIRST) {
+        expected = TEPTRIS_ARENA_MIN_FIRST;
+    }
+    arena->first_cap = expected;
 }
 
 static teptris_arena_block *block_new(size_t cap)
@@ -52,14 +66,23 @@ void *teptris_arena_alloc(teptris_arena *arena, size_t size)
         return p;
     }
 
-    size_t cap = TEPTRIS_ARENA_BLOCK_SIZE;
-    if (need > cap) {
-        cap = need;
-    }
-    /* Geometric growth: fewer blocks means fewer malloc/free (and free's
-     * madvise) calls on large documents. */
-    if (arena->head != NULL && arena->head->cap * 2 > cap) {
-        cap = arena->head->cap * 2;
+    size_t cap;
+    if (arena->head == NULL && arena->first_cap != 0) {
+        /* first block sized for the document (see teptris_arena_reserve) */
+        cap = arena->first_cap;
+        if (need > cap) {
+            cap = need;
+        }
+    } else {
+        cap = TEPTRIS_ARENA_BLOCK_SIZE;
+        if (need > cap) {
+            cap = need;
+        }
+        /* Geometric growth: fewer blocks means fewer malloc/free (and free's
+         * madvise) calls on large documents. */
+        if (arena->head != NULL && arena->head->cap * 2 > cap) {
+            cap = arena->head->cap * 2;
+        }
     }
     teptris_arena_block *nb = block_new(cap);
     if (nb == NULL) {

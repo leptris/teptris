@@ -18,9 +18,17 @@ typedef struct teptris_arena_block {
 
 typedef struct teptris_arena {
     teptris_arena_block *head; /* most recently allocated block */
+    size_t first_cap;          /* 0 = default 64 KiB first block; else the
+                                  first block's capacity (sized for a
+                                  small document) */
 } teptris_arena;
 
 void teptris_arena_init(teptris_arena *arena);
+/* Size the FIRST block for a document expected to need about `expected`
+ * bytes: a small document skips the 64 KiB block whose malloc/free is a
+ * fixed per-parse cost that dominates a small parse; at or above the
+ * default block size the default is kept. */
+void teptris_arena_reserve(teptris_arena *arena, size_t expected);
 void *teptris_arena_alloc(teptris_arena *arena, size_t size);
 
 /* Inline bump: the hot path (node/table-entry allocation) is three

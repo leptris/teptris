@@ -47,6 +47,37 @@ TEST(Arena, LargeAllocationGetsOwnBlock)
     teptris_arena_destroy(&a);
 }
 
+TEST(Arena, ReserveSizesTheFirstBlock)
+{
+    /* a small document gets a document-sized first block (floor 4 KiB)
+     * instead of the 64 KiB default: the malloc/free of that block is a
+     * fixed per-parse cost that dominated small parses */
+    teptris_arena a;
+    teptris_arena_init(&a);
+    teptris_arena_reserve(&a, 2048);
+    ASSERT_NE(teptris_arena_alloc(&a, 16), nullptr);
+    ASSERT_NE(a.head, nullptr);
+    EXPECT_EQ(a.head->cap, 4096u);
+    teptris_arena_destroy(&a);
+
+    teptris_arena b;
+    teptris_arena_init(&b);
+    teptris_arena_reserve(&b, 8192);
+    ASSERT_NE(teptris_arena_alloc(&b, 16), nullptr);
+    ASSERT_NE(b.head, nullptr);
+    EXPECT_EQ(b.head->cap, 8192u);
+    teptris_arena_destroy(&b);
+
+    /* at or above the default block size the default is kept */
+    teptris_arena c;
+    teptris_arena_init(&c);
+    teptris_arena_reserve(&c, 64u * 1024u);
+    ASSERT_NE(teptris_arena_alloc(&c, 16), nullptr);
+    ASSERT_NE(c.head, nullptr);
+    EXPECT_EQ(c.head->cap, 64u * 1024u);
+    teptris_arena_destroy(&c);
+}
+
 TEST(Api, VersionAndStatusStrings)
 {
     EXPECT_STREQ(teptris_version_string(), TEPTRIS_VERSION_STRING);
