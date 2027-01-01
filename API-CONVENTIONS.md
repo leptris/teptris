@@ -180,6 +180,41 @@ canonical literal-first text byte-identical.
   `EmitOptions { string_style: StringStyle::Basic }` (teptris-rs#100;
   replaces lutaml-rs's `ruby_toml_quotes` post-processor).
 
+## Writer raw numbers, drain and Ruby float style (2027-01-02)
+
+The streaming writer gains an exact-number op and an incremental sink,
+and the emit options gain a Ruby `Float#inspect` spelling
+(teptris-rs#127):
+
+- **Raw number op `0x10`**: `RAW-NUMBER u32 len <bytes>` emits a TOML
+  number lexeme verbatim after validating it against the TOML 1.0
+  number grammar (signed/unsigned decimal, `0x`/`0o`/`0b` integers,
+  floats with fraction/exponent, underscores between digits, no
+  leading zeros, signed `inf`/`nan`). Anything else is
+  `TEPTRIS_ERR_ARG`. It is keyed like any scalar at a table/inline
+  table value position and keyless inside an array. Hosts use it for
+  values i64/f64 cannot carry (big integers, `BigDecimal` lexemes such
+  as `0.15e1`).
+- **`teptris_writer_drain(w, &buf, &len)`**: takes the bytes emitted
+  since the last drain as a malloc'd, NUL-terminated copy and resets
+  the pending buffer (`*buf == NULL`, `*len == 0` when nothing is
+  pending; the writer keeps its capacity). A sticky writer error is
+  returned with nothing pending. `teptris_writer_finish` still returns
+  the remaining tail as before; drains and finish concatenated equal
+  the single-shot output.
+- **`teptris_float_style`**: `teptris_emit_options.float_style`
+  (replaces the first reserved word; same 16-byte struct, zero =
+  default) selects `TEPTRIS_FLOAT_STYLE_TERSE` (canonical, unchanged)
+  or `TEPTRIS_FLOAT_STYLE_RUBY` (Ruby `Float#inspect` / toml-rb):
+  fixed for decimal exponents -4..14 with `.0` on integral values,
+  digits split when the point falls inside the shortest digits,
+  otherwise `d.ddde±NN` with a signed two-or-more-digit exponent;
+  `nan`/`inf`/`-inf`. Works on `teptris_document_emit_ex` and
+  `teptris_writer_new_ex`; unknown values are `TEPTRIS_ERR_ARG`/NULL.
+- **Rust** (teptris-rs#127, same wave): `Value::RawNumber(String)`,
+  `FloatStyle::Ruby`, `EmitOptions { string_style, float_style }` +
+  `EmitOptions::toml_rb()`, and the streaming `Writer<W: io::Write>`.
+
 ## Strict TOML 1.0 mode — portability validation (2026-12-27)
 
 The default grammar is the TOML 1.1 draft as a strict superset of 1.0

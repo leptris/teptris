@@ -212,6 +212,113 @@ static inline void emit_float(ebuf *b, double f)
     eb_put(b, out, o);
 }
 
+/* Ruby Float#inspect spelling (toml-rb's Float rule): the same shortest
+ * round-trip digits, laid out the way Ruby's flo_to_s lays them out
+ * (decpt = digits before the decimal point):
+ *   decpt > 0, decpt < nd  -> digits with the point inside them
+ *                             (1600979497362037.2)
+ *   decpt > 0, decpt <= 15 -> trailing zeros + ".0" (100000000000000.0)
+ *   -4 < decpt <= 0        -> 0.000digits (0.0001)
+ *   otherwise              -> d.ddde±NN, signed exponent of >=2 digits
+ *                             (1.0e+15, 1.5e-05)
+ * Non-finite values are the TOML literals nan/inf/-inf. */
+static inline void emit_float_ruby(ebuf *b, double f)
+{
+    if (isnan(f)) {
+        eb_str(b, "nan");
+        return;
+    }
+    if (isinf(f)) {
+        eb_str(b, f < 0 ? "-inf" : "inf");
+        return;
+    }
+    char tmp[32];
+    int n = teptris_ryu_d2s_buffered_n(f, tmp);
+    tmp[n] = '\0';
+
+    size_t i = 0;
+    bool neg = false;
+    if (tmp[0] == '-') {
+        neg = true;
+        i = 1;
+    }
+    char digits[24];
+    size_t nd = 0;
+    for (; i < (size_t)n && tmp[i] != 'E'; i++) {
+        if (tmp[i] != '.') {
+            digits[nd++] = tmp[i];
+        }
+    }
+    long sci_exp = (i < (size_t)n) ? strtol(tmp + i + 1, NULL, 10) : 0;
+    /* ryu prints d.dddE±X, so value = 0.digits * 10^(X+1) */
+    long decpt = sci_exp + 1;
+
+    char out[44];
+    size_t o = 0;
+    if (neg) {
+        out[o++] = '-';
+    }
+    if (decpt > 0 && (size_t)decpt < nd) {
+        /* the point falls inside the shortest digits (e.g.
+         * 1600979497362037.2); Ruby's first branch, any decpt */
+        memcpy(out + o, digits, (size_t)decpt);
+        o += (size_t)decpt;
+        out[o++] = '.';
+        memcpy(out + o, digits + decpt, nd - (size_t)decpt);
+        o += nd - (size_t)decpt;
+    } else if (decpt > 0 && decpt <= 15) {
+        memcpy(out + o, digits, nd);
+        o += nd;
+        for (long k = (long)nd; k < decpt; k++) {
+            out[o++] = '0';
+        }
+        out[o++] = '.';
+        out[o++] = '0';
+    } else if (decpt <= 0 && decpt > -4) {
+        out[o++] = '0';
+        out[o++] = '.';
+        for (long k = decpt; k < 0; k++) {
+            out[o++] = '0';
+        }
+        memcpy(out + o, digits, nd);
+        o += nd;
+    } else {
+        out[o++] = digits[0];
+        out[o++] = '.';
+        if (nd > 1) {
+            memcpy(out + o, digits + 1, nd - 1);
+            o += nd - 1;
+        } else {
+            out[o++] = '0';
+        }
+        out[o++] = 'e';
+        long e = sci_exp;
+        if (e < 0) {
+            out[o++] = '-';
+            e = -e;
+        } else {
+            out[o++] = '+';
+        }
+        if (e >= 100) {
+            out[o++] = (char)('0' + e / 100);
+            e %= 100;
+        }
+        out[o++] = (char)('0' + e / 10);
+        out[o++] = (char)('0' + e % 10);
+    }
+    eb_put(b, out, o);
+}
+
+static inline void emit_float_style(ebuf *b, double f,
+                                    teptris_float_style style)
+{
+    if (style == TEPTRIS_FLOAT_STYLE_RUBY) {
+        emit_float_ruby(b, f);
+        return;
+    }
+    emit_float(b, f);
+}
+
 static inline size_t put_digits2(char *p, unsigned v)
 {
     p[0] = (char)('0' + (v / 10));

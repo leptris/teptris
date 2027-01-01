@@ -33,6 +33,12 @@
  *   0x0C CLOSE
  *   0x0D EMPTY-TABLE        (value {})
  *   0x0E EMPTY-ARRAY        (value [])
+ *   0x10 RAW-NUMBER u32 len <bytes> - a TOML number lexeme (integer or
+ *                  float, dec/hex/oct/bin, inf/nan) emitted verbatim
+ *                  for exact numeric passthrough (big integers,
+ *                  BigDecimal lexemes); the lexeme is validated against
+ *                  the TOML 1.0 number grammar at decode (invalid text
+ *                  = ERR_ARG), so the output is always valid TOML.
  *
  * Caller contract: within each table, feed every scalar BEFORE any
  * nested table/AOT - TOML forbids keys after a sub-table header, and
@@ -61,7 +67,8 @@ enum {
     W_CLOSE = 0x0C,
     W_EMPTY_TABLE = 0x0D,
     W_EMPTY_ARRAY = 0x0E,
-    W_DATETIME_TEXT = 0x0F
+    W_DATETIME_TEXT = 0x0F,
+    W_RAW = 0x10
 };
 
 enum {
@@ -106,6 +113,7 @@ struct teptris_writer {
     int finished;
     teptris_status st;
     teptris_string_style string_style;
+    teptris_float_style float_style;
 };
 
 static wframe *w_push(teptris_writer *w, int kind, size_t path_prev);
@@ -113,16 +121,23 @@ static wframe *w_push(teptris_writer *w, int kind, size_t path_prev);
 teptris_writer *teptris_writer_new_ex(const teptris_emit_options *opts)
 {
     teptris_string_style style = TEPTRIS_STRING_STYLE_LITERAL;
+    teptris_float_style fstyle = TEPTRIS_FLOAT_STYLE_TERSE;
     if (opts != NULL) {
         if (opts->string_style != TEPTRIS_STRING_STYLE_LITERAL &&
             opts->string_style != TEPTRIS_STRING_STYLE_BASIC) {
             return NULL;
         }
+        if (opts->float_style != TEPTRIS_FLOAT_STYLE_TERSE &&
+            opts->float_style != TEPTRIS_FLOAT_STYLE_RUBY) {
+            return NULL;
+        }
         style = opts->string_style;
+        fstyle = opts->float_style;
     }
     teptris_writer *w = calloc(1, sizeof(*w));
     if (w != NULL) {
         w->string_style = style;
+        w->float_style = fstyle;
         /* implicit root table: tracks root-level value/sub-table
          * ordering; never closed by CLOSE */
         w_push(w, F_TABLE, 0);
@@ -328,6 +343,105 @@ static inline uint64_t rd_le64(const uint8_t *p)
 #endif
 }
 
+/* TOML 1.0 number grammar for the RAW op: dec/hex/oct/bin integers and
+ * decimal floats (with fraction and/or exponent, underscores between
+ * digits, no leading zeros) plus the signed special floats inf/nan. The
+ * lexeme is emitted verbatim, so anything this rejects would have
+ * produced invalid TOML. */
+static bool w_digit_in(unsigned char c, int radix)
+{
+    switch (radix) {
+    case 10:
+        return c >= '0' && c <= '9';
+    case 16:
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+               (c >= 'A' && c <= 'F');
+    case 8:
+        return c >= '0' && c <= '7';
+    default:
+        return c == '0' || c == '1';
+    }
+}
+
+static bool w_scan_digits(const char *s, size_t n, size_t *i, int radix,
+                          size_t *count)
+{
+    size_t p = *i;
+    size_t digits = 0;
+    bool prev_digit = false;
+    while (p < n) {
+        unsigned char c = (unsigned char)s[p];
+        if (w_digit_in(c, radix)) {
+            digits++;
+            prev_digit = true;
+            p++;
+        } else if (c == '_' && prev_digit && p + 1 < n &&
+                   w_digit_in((unsigned char)s[p + 1], radix)) {
+            prev_digit = false; /* underscore only between two digits */
+            p++;
+        } else {
+            break;
+        }
+    }
+    if (digits == 0) {
+        return false;
+    }
+    *i = p;
+    *count = digits;
+    return true;
+}
+
+static bool w_raw_number_valid(const char *s, size_t n)
+{
+    if (n == 0 || s == NULL) {
+        return false;
+    }
+    size_t i = 0;
+    if (s[i] == '+' || s[i] == '-') {
+        i++;
+    }
+    if (i >= n) {
+        return false;
+    }
+    if (n - i == 3 && (memcmp(s + i, "inf", 3) == 0 ||
+                       memcmp(s + i, "nan", 3) == 0)) {
+        return true;
+    }
+    if (i == 0 && s[0] == '0' && n > 1 &&
+        (s[1] == 'x' || s[1] == 'o' || s[1] == 'b')) {
+        int radix = s[1] == 'x' ? 16 : (s[1] == 'o' ? 8 : 2);
+        size_t p = 2, count = 0;
+        if (!w_scan_digits(s, n, &p, radix, &count)) {
+            return false;
+        }
+        return p == n;
+    }
+    size_t count = 0;
+    size_t p = i;
+    if (!w_scan_digits(s, n, &p, 10, &count)) {
+        return false;
+    }
+    if (s[i] == '0' && count > 1) {
+        return false; /* leading zero */
+    }
+    if (p < n && s[p] == '.') {
+        p++;
+        if (!w_scan_digits(s, n, &p, 10, &count)) {
+            return false;
+        }
+    }
+    if (p < n && (s[p] == 'e' || s[p] == 'E')) {
+        p++;
+        if (p < n && (s[p] == '+' || s[p] == '-')) {
+            p++;
+        }
+        if (!w_scan_digits(s, n, &p, 10, &count)) {
+            return false;
+        }
+    }
+    return p == n;
+}
+
 teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
                                    size_t len)
 {
@@ -422,7 +536,7 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
             if (w->st != TEPTRIS_OK) {
                 break;
             }
-            emit_float(&w->out, d);
+            emit_float_style(&w->out, d, w->float_style);
             w_end_line(w);
             break;
         }
@@ -637,6 +751,27 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
             }
             break;
         }
+        case W_RAW: {
+            if (i + 4 > len) {
+                w->st = TEPTRIS_ERR_ARG;
+                break;
+            }
+            uint32_t rlen = rd_le32(ops + i);
+            i += 4;
+            if (i + rlen > len ||
+                !w_raw_number_valid((const char *)ops + i, rlen)) {
+                w->st = TEPTRIS_ERR_ARG;
+                break;
+            }
+            w_keyed_prefix(w);
+            if (w->st != TEPTRIS_OK) {
+                break;
+            }
+            eb_put(&w->out, (const char *)ops + i, rlen);
+            i += rlen;
+            w_end_line(w);
+            break;
+        }
         case W_EMPTY_TABLE:
         case W_EMPTY_ARRAY: {
             w_keyed_prefix(w);
@@ -657,6 +792,32 @@ teptris_status teptris_writer_feed(teptris_writer *w, const uint8_t *ops,
         }
     }
     return w->st;
+}
+
+teptris_status teptris_writer_drain(teptris_writer *w, char **buf,
+                                    size_t *len)
+{
+    if (w == NULL || buf == NULL || len == NULL) {
+        return TEPTRIS_ERR_ARG;
+    }
+    *buf = NULL;
+    *len = 0;
+    if (w->st != TEPTRIS_OK) {
+        return w->st;
+    }
+    if (w->out.len == 0) {
+        return TEPTRIS_OK;
+    }
+    char *copy = malloc(w->out.len + 1);
+    if (copy == NULL) {
+        return TEPTRIS_ERR_ALLOC;
+    }
+    memcpy(copy, w->out.p, w->out.len);
+    copy[w->out.len] = '\0';
+    *buf = copy;
+    *len = w->out.len;
+    w->out.len = 0; /* keep the buffer for the next chunk */
+    return TEPTRIS_OK;
 }
 
 teptris_status teptris_writer_finish(teptris_writer *w, char **buf,
