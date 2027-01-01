@@ -929,7 +929,7 @@ The schema-compile cell drove this round's engine fix: `memo_get` and
 the per-node base table were linear scans (O(n^2) on large schemas);
 both are now pointer-keyed open-addressing hashes — compile of the
 1 MiB schema dropped 0.82 s to 0.025 s (33x), with unit/suite gates
-unchanged (196/196, Definition A 1173/1173, sota 964/1011 -> 980/1011
+unchanged (196/196, Definition A 1173/1173, unified 964/1011 -> 980/1011
 as the resource model resolves more cases).
 
 Reproduce: corpora in /tmp/perf are generated inline in the session

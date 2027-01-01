@@ -9,7 +9,7 @@ dialect_applies rule at target 2020-12). Point SUITE_DIR at a clone:
 
     git clone --depth 1 https://github.com/json-schema-org/JSON-Schema-Test-Suite
     SUITE_DIR=$PWD/JSON-Schema-Test-Suite/validation/tests \\
-        python3 scripts/sota_suite_check.py
+        python3 scripts/json_schema_suite_check.py
 
 Verdicts compare teptris's exit code against the suite expectation.
 Skips are classified, never silent: TOML cannot represent null or
@@ -171,7 +171,7 @@ for f in FILES:
             dialect = ("https://json-schema.org/draft/2020-12/format-assertion"
                        if "format-assertion" in tags
                        else "https://json-schema.org/draft/2020-12/schema")
-            if os.environ.get("SOTA_DEBUG"):
+            if os.environ.get("SUITE_DEBUG"):
                 print("DBG", case["description"][:40], "tags:", tags,
                       "->", dialect.rsplit('/', 1)[1], file=sys.stderr)
             schema = dict(schema)

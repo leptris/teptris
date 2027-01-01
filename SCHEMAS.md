@@ -96,7 +96,7 @@ tombi's TOML-native pair): `date-time`, `date`, `time`,
 `uuid`, `duration`, and taplo's own `semver` /
 `semver-requirement`.
 
-## The 2026 SOTA audit
+## The 2026 schema audit
 
 Three engines were audited: taplo's shipped validator (the
 `jsonschema` crate at 0.17.1, draft-07 lens — see the taplo audit
@@ -106,7 +106,7 @@ validator), and the modern `jsonschema` crate (0.60.x, the
 spec-exact reference). The decisive evidence is the **official JSON
 Schema test suite** (draft 2020-12) run through teptris:
 
-    python3 scripts/sota_suite_check.py
+    python3 scripts/json_schema_suite_check.py
     # passed 1013/1013, skipped 287 (pinned suite commit 245a45a)
 
 And — the decisive gate this round — tombi's own suite definition
@@ -221,11 +221,11 @@ pin):
 
 `test/unit/test_schema.cpp` — 75 tests: the four policies, every
 keyword class, the recursive-ref memo, the error envelope, the taplo
-parity surface, the 2026 SOTA surface (unevaluated* semantics,
+parity surface, the 2026 schema surface (unevaluated* semantics,
 dynamic refs, contentSchema, the local datetime formats), and two
 vendored real-world manifests (`test/fixtures/schema/`) validated
 against conforming and violating documents.
-`scripts/sota_suite_check.py` — the official JSON Schema test suite
+`scripts/json_schema_suite_check.py` — the official JSON Schema test suite
 (draft 2020-12, pinned) through teptris: **1013/1013** — full marks,
 every skip classified.
 `test/fuzz/fuzz_schema.c` — the E3 harness: schema/doc slicing, the
@@ -236,7 +236,7 @@ buffer contracts, compile/free loops under ASan/UBSan.
 Upstream reorganized the official suite: the per-draft trees became
 version-agnostic keyword files whose cases carry `compatibility`
 ranges and `format-annotation` / `format-assertion` stance tags. The
-gate (`scripts/sota_suite_check.py`) now applies upstream's own
+gate (`scripts/json_schema_suite_check.py`) now applies upstream's own
 `dialect_applies` rule at 2020-12, runs `format-annotation` cases
 under the declared draft (spec default — teptris annotates) and
 `format-assertion` cases under the sanctioned assertion dialect

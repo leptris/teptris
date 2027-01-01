@@ -1,4 +1,4 @@
-# SOTA TODO - the bindings (terminal checklist)
+# Bindings TODO - terminal checklist
 
 Family law: a binding version is {engine version}.{binding iteration}
 (npm/crates: 3-part); the engine pin moves in the same PR as the

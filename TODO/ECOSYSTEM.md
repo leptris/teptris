@@ -1,4 +1,4 @@
-# SOTA TODO - ecosystem, measurement, ops (terminal checklist)
+# Ecosystem, measurement and ops TODO - terminal checklist
 
 ## X1 - Competitor coverage completion
 The tier benches must include EVERY serious TOML implementation per
