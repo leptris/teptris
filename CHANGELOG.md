@@ -6,6 +6,8 @@ as they land on main.
 
 ## [Unreleased]
 
+## [0.3.46] - 2027-01-02
+
 ### Added
 - Freestanding `wasm32-unknown-unknown` build (issue #288): a `wasm/`
   kit compiles every engine TU for wasm with a self-contained libc shim
