@@ -32,6 +32,9 @@ warnings-as-errors build → full tests → CLI smoke → leak check.
 Sanitizer presets: `build-asan`, `build-ubsan` (TODO: tsan once the
 thread contract lands with the batch API).
 
+Freestanding wasm32 build (no OS libc): `./wasm/build_probe.sh`; see
+[wasm/README.md](wasm/README.md).
+
 ## The TOML contract (the default, declared)
 
 teptris implements the **TOML 1.1 draft as a strict superset of

@@ -502,6 +502,16 @@ TEST(SchemaArray, UniqueItems)
     EXPECT_FALSE(valid(s.sch, "k = [1, 1]\n"));
     EXPECT_TRUE(valid(s.sch, "k = [1, true]\n"));
     EXPECT_FALSE(valid(s.sch, "k = [{a = 1}, {a = 1}]\n"));
+    /* exact int64-vs-double identity (#288: no long double): 2^53 + 1
+     * is a distinct number even though (double)9007199254740993
+     * rounds to 2^53 */
+    EXPECT_TRUE(valid(s.sch, "k = [9007199254740993, 9007199254740992.0]\n"));
+    EXPECT_FALSE(valid(s.sch, "k = [9007199254740992, 9007199254740992.0]\n"));
+    /* int64 extremes: INT64_MIN is exactly representable as a double;
+     * INT64_MAX rounds up to 2^63 (out of range), so it equals no
+     * int64 */
+    EXPECT_FALSE(valid(s.sch, "k = [-9223372036854775808, -9223372036854775808.0]\n"));
+    EXPECT_TRUE(valid(s.sch, "k = [9223372036854775807, 9223372036854775807.0]\n"));
 }
 
 TEST(SchemaArray, MinMaxItems)
