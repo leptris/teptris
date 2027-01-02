@@ -29,3 +29,7 @@ scripts/diff_smol_toml/node_modules/
 .DS_Store
 .idea/
 .vscode/
+
+# wasm probe build outputs (teptris#288): ./wasm/build_probe.sh
+wasm/out/
+wasm/teptris.wasm

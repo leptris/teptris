@@ -6,6 +6,30 @@ as they land on main.
 
 ## [Unreleased]
 
+### Added
+- Freestanding `wasm32-unknown-unknown` build (issue #288): a `wasm/`
+  kit compiles every engine TU for wasm with a self-contained libc shim
+  (`wasm/shim/`, allocation over wasm linear memory; every external
+  definition is weak so the engine links next to leptris's wasm shim in
+  one canon-rs bundle without duplicate `strcmp`/`memcpy`/… symbols),
+  a probe face (`wasm/main.c`), `wasm/build_probe.sh`, a node smoke
+  (`wasm/run.js`) and a toml-test runner (`wasm/toml-test.js`). The
+  build adds `-DRYU_ONLY_64_BIT_OPS` (no 128-bit multiply / compiler-rt
+  in a freestanding link) and an `inttypes.h` shim header. Through the
+  wasm probe the toml-test corpus matches the native CLI baseline: 1.1
+  view 720 pass / 0 fail, 1.0 view 708 pass / 9 fail (the TOML
+  1.1-legalized constructs the default grammar accepts). See
+  [wasm/README.md](wasm/README.md).
+
+### Fixed
+- JSON Schema numeric identity no longer uses `long double`
+  (`sv_equal` → `sv_int_float_equal`): int64 and double are compared
+  exactly with range/integrality checks. Removes the binary128
+  soft-float helpers (`__floatditf`/`__extenddftf2`/`__eqtf2`) that
+  broke freestanding wasm links, and fixes MSVC (where `long double`
+  is double) treating 9007199254740993 and 9007199254740992.0 as
+  equal.
+
 ## [0.3.45] - 2027-01-01
 
 ### Added

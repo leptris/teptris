@@ -485,6 +485,21 @@ static sch_node *scope_resolve_recursive(vctx *vc) {
 
 /* --------------------------------------------------- value equality -- */
 
+/* Exact int64 == double without long double: on wasm32 `long double`
+ * is binary128 and every conversion/comparison pulls in compiler-rt
+ * soft-float helpers (__floatditf/__extenddftf2/__eqtf2) that a
+ * freestanding build does not link — and on MSVC long double is just
+ * double, where the old cast rounded big integers. A double equals an
+ * int64 only when it is in range, integral and exactly representable;
+ * then the truncating conversion is exact and compares against i. */
+static bool sv_int_float_equal(int64_t i, double d) {
+    if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) {
+        return false; /* out of range, inf or NaN */
+    }
+    int64_t di = (int64_t)d;
+    return (double)di == d && di == i;
+}
+
 static bool sv_equal(const sch_svalue *a, const sch_svalue *b) {
     if (a == NULL || b == NULL) return a == b;
     if (a->kind != b->kind) {
@@ -499,9 +514,8 @@ static bool sv_equal(const sch_svalue *a, const sch_svalue *b) {
          * kinds differ, so they never reach this branch) */
         if ((a->kind == SV_INT || a->kind == SV_FLOAT) &&
             (b->kind == SV_INT || b->kind == SV_FLOAT)) {
-            long double av = a->kind == SV_INT ? (long double)a->i : (long double)a->f;
-            long double bv = b->kind == SV_INT ? (long double)b->i : (long double)b->f;
-            return av == bv;
+            return a->kind == SV_INT ? sv_int_float_equal(a->i, b->f)
+                                     : sv_int_float_equal(b->i, a->f);
         }
         if ((ad || bd) && (a->kind == SV_STRING || b->kind == SV_STRING)) {
             const sch_svalue *dt = ad ? a : b;
